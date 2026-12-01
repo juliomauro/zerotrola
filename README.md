@@ -58,15 +58,16 @@ no-nonsense local player built to fix exactly that:
 - **Original track order** preserved by natural filename sort.
 - **Screen-off playback** — the backlight blanks after an idle timeout (configurable)
   to save battery; playback keeps going. Any key wakes the screen without skipping.
-- **Now Playing** — large cover art (embedded tag art, a folder image, or the
-  Zerotrola logo as a fallback), track title, artist/album, elapsed/total time,
-  progress bar, and repeat / shuffle / favorite indicators.
+- **Now Playing** — large cover art with a bright edge, a yellow track title and
+  teal artist/album, a two-tone (elapsed/remaining) progress bar, elapsed/total
+  time with the active repeat / shuffle / favorite modes, and a discreet row of
+  bracketed shortcut buttons.
 - **Up Next queue** — press `Enter` (or `8`) in the player to see the upcoming
   tracks in play order (honoring shuffle); jump straight to any of them.
 - **Number-row shortcuts** — keys `4`–`8` map to prev / play / next / favorite /
   Up Next, with a discreet strip in Now Playing lined up over the physical keys.
-- **Status bar** — a clock, Wi-Fi and battery, plus a now-playing indicator
-  (play/pause and volume) that stays visible on every screen.
+- **Status bar** — the fixed **Zerotrola** brand, a clock, Wi-Fi and battery, plus
+  a now-playing indicator (play/pause and volume) visible on every screen.
 - **Playlists** — build your own playlists as `.m3u` files: add a whole album or a
   single song from the library, or the current track from Now Playing. Pick an
   existing playlist or type a new name on the device.
