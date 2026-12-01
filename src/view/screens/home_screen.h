@@ -23,7 +23,7 @@ private:
     void update_highlight();
     static void selection_cb(lv_observer_t* observer, lv_subject_t* subject);
 
-    std::vector<lv_obj_t*> rows_;
+    std::vector<lv_obj_t*> rows_;  // the selectable row containers (from make_menu_row)
 };
 
 } // namespace screen

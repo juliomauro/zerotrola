@@ -7,6 +7,7 @@
 #include "folder_picker_screen.h"
 
 #include "asset_manager.h"
+#include "menu_row.h"
 #include "theme.h"
 
 namespace screen {
@@ -57,19 +58,11 @@ void FolderPickerScreen::rebuild_rows() {
     rows_.clear();
 
     const lv_font_t* font = assets().load_standard_font(14, app::StandardFontWeight::Regular);
+    const lv_font_t* row_font = font ? font : &lv_font_montserrat_14;
     const int count = view_model().picker_count();
     for (int i = 0; i < count; ++i) {
-        auto* row = lv_label_create(list_);
-        lv_label_set_text(row, view_model().picker_entry_text(i).c_str());
-        lv_label_set_long_mode(row, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(row, LV_PCT(100));
-        lv_obj_set_style_text_font(row, font ? font : &lv_font_montserrat_14, 0);
-        lv_obj_set_style_text_color(row, i == 0 ? colors.primary : colors.text, 0);
-        lv_obj_set_style_pad_ver(row, 3, 0);
-        lv_obj_set_style_pad_hor(row, 6, 0);
-        lv_obj_set_style_radius(row, 4, 0);
-        lv_obj_set_style_bg_color(row, colors.primary, 0);
-        lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+        auto* row = view::widgets::make_menu_row(
+            list_, row_font, colors, nullptr, view_model().picker_entry_text(i).c_str());
         rows_.push_back(row);
     }
 
@@ -77,9 +70,10 @@ void FolderPickerScreen::rebuild_rows() {
 }
 
 void FolderPickerScreen::refresh_highlight() {
+    const auto colors = view::palette(view_model().is_dark_mode());
     const int selected = lv_subject_get_int(view_model().picker_selected_subject());
     for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
-        lv_obj_set_style_bg_opa(rows_[i], i == selected ? LV_OPA_40 : LV_OPA_TRANSP, 0);
+        view::widgets::set_menu_row_selected(rows_[i], i == selected, colors);
     }
     if (selected >= 0 && selected < static_cast<int>(rows_.size())) {
         lv_obj_scroll_to_view(rows_[selected], LV_ANIM_ON);

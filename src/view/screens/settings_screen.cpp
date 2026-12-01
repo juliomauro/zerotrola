@@ -7,6 +7,7 @@
 #include "settings_screen.h"
 
 #include "asset_manager.h"
+#include "menu_row.h"
 #include "theme.h"
 
 namespace screen {
@@ -30,16 +31,8 @@ void SettingsScreen::build_content(lv_obj_t* content) {
 
     const lv_font_t* font = assets().load_standard_font(15, app::StandardFontWeight::Regular);
     for (int i = 0; i < view_model().settings_count(); ++i) {
-        auto* row = lv_label_create(list);
-        lv_label_set_long_mode(row, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(row, LV_PCT(100));
-        lv_obj_set_style_text_font(row, font ? font : &lv_font_montserrat_14, 0);
-        lv_obj_set_style_text_color(row, colors.text, 0);
-        lv_obj_set_style_pad_ver(row, 3, 0);
-        lv_obj_set_style_pad_hor(row, 6, 0);
-        lv_obj_set_style_radius(row, 4, 0);
-        lv_obj_set_style_bg_color(row, colors.primary, 0);
-        lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+        auto* row = view::widgets::make_menu_row(
+            list, font ? font : &lv_font_montserrat_14, colors, nullptr, view_model().settings_text(i).c_str());
         rows_.push_back(row);
     }
 
@@ -49,10 +42,14 @@ void SettingsScreen::build_content(lv_obj_t* content) {
 }
 
 void SettingsScreen::refresh() {
+    const auto colors = view::palette(view_model().is_dark_mode());
     const int selected = lv_subject_get_int(view_model().settings_selected_subject());
     for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
-        lv_label_set_text(rows_[i], view_model().settings_text(i).c_str());
-        lv_obj_set_style_bg_opa(rows_[i], i == selected ? LV_OPA_40 : LV_OPA_TRANSP, 0);
+        lv_obj_t* label = lv_obj_get_child(rows_[i], 1);  // caret is child 0, text is child 1
+        if (label != nullptr) {
+            lv_label_set_text(label, view_model().settings_text(i).c_str());
+        }
+        view::widgets::set_menu_row_selected(rows_[i], i == selected, colors);
     }
     if (selected >= 0 && selected < static_cast<int>(rows_.size())) {
         lv_obj_scroll_to_view(rows_[selected], LV_ANIM_ON);
