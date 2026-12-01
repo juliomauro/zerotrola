@@ -211,6 +211,10 @@ uint32_t map_evdev_key(uint16_t code) {
             return 'w';
         case KEY_E:
             return 'e';
+        case KEY_R:
+            return 'r';
+        case KEY_T:
+            return 't';
         case KEY_SPACE:
             return ' ';
         case KEY_ENTER:

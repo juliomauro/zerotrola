@@ -61,7 +61,7 @@ void AboutScreen::build_content(lv_obj_t* content) {
     add_line("Zerotrola", title_font ? title_font : &lv_font_montserrat_18, colors.primary, false);
     add_line("Music player for Cardputer Zero", text_font ? text_font : &lv_font_montserrat_12,
              colors.text, false);
-    add_line("Version 0.2.7", text_font ? text_font : &lv_font_montserrat_12, colors.text, false);
+    add_line("Version 0.2.8", text_font ? text_font : &lv_font_montserrat_12, colors.text, false);
     add_line("Developer: Oruam Oliuj", text_font ? text_font : &lv_font_montserrat_12, colors.text,
              false);
     add_line("github.com/juliomauro/zerotrola", text_font ? text_font : &lv_font_montserrat_12,
