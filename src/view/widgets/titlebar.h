@@ -25,10 +25,14 @@ public:
 private:
     void refresh_time();
     void refresh_device_status();
+    void refresh_playback();
     static void refresh_timer_cb(lv_timer_t* timer);
+    static void playback_cb(lv_observer_t* observer, lv_subject_t* subject);
 
     viewmodel::BaseViewModel& view_model_;
     app::AssetManager& assets_;
+    lv_obj_t* play_label_{nullptr};
+    lv_obj_t* volume_label_{nullptr};
     lv_obj_t* time_label_{nullptr};
     lv_obj_t* wifi_label_{nullptr};
     lv_obj_t* ethernet_label_{nullptr};

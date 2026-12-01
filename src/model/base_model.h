@@ -19,6 +19,7 @@ enum class AppPage {
     Playlists    = 7,
     AddToPlaylist = 8,
     TextEntry    = 9,
+    Queue        = 10,
 };
 
 class BaseModel {

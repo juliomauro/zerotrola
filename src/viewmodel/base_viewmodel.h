@@ -65,6 +65,8 @@ public:
     lv_subject_t* add_version_subject();        // int: bumps when the add list changes
     lv_subject_t* text_entry_subject();         // string: the text being typed
     lv_subject_t* favorite_subject();           // bool: current track is in Favorites
+    lv_subject_t* queue_selected_subject();     // int: highlighted queue row
+    lv_subject_t* queue_version_subject();      // int: bumps when the queue view changes
     lv_subject_t* toast_subject();              // int: bumps to request a transient toast
     const std::string& toast_message() const;   // text of the last requested toast
     int toast_tone() const;                     // 0 default, 1 success, 2 warning
@@ -149,6 +151,16 @@ public:
     void toggle_favorite();                 // add/remove the current track in Favorites
     bool is_favorite() const;
 
+    // Up-next queue (press Enter on Now Playing). Lists the current playback
+    // order; Enter jumps to the selected track.
+    void open_queue();
+    int queue_count() const;                // tracks in the current play order
+    std::string queue_label(int pos) const; // display name at play-order position
+    bool queue_is_current(int pos) const;   // true for the track playing now
+    void queue_move(int delta);
+    void queue_activate();                  // play the selected track
+    void queue_back();                      // -> Now Playing
+
     // Add-to-playlist flow (press P in Library on a song/folder, or in Now Playing).
     void add_from_library();                // queue the selected entry (song or whole album)
     void add_current_track();               // queue the currently playing track
@@ -192,6 +204,7 @@ private:
     std::vector<std::string> collect_library_selection() const;  // song, or a folder's tracks
     void update_favorite_state();  // refresh favorite_subject_ for the current track
     void notify(const std::string& message, int tone = 0);  // request a transient toast
+    void return_to_now_playing();  // enter Now Playing without changing return_page_
     void open_add_to_playlist(std::vector<std::string> paths, model::AppPage return_page);
     void play_queue_index(int index);
     void load_tags_and_cover(const std::string& path, const std::string& name);
@@ -278,6 +291,9 @@ private:
     reactive::IntSubject toast_subject_;
     std::string toast_message_;
     int toast_tone_ = 0;
+    reactive::IntSubject queue_selected_subject_;
+    reactive::IntSubject queue_version_subject_;
+    int queue_selected_ = 0;
 };
 
 } // namespace viewmodel

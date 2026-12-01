@@ -180,7 +180,9 @@ BaseViewModel::BaseViewModel()
       add_version_subject_(0),
       text_entry_subject_(""),
       favorite_subject_(false),
-      toast_subject_(0) {
+      toast_subject_(0),
+      queue_selected_subject_(0),
+      queue_version_subject_(0) {
     last_activity_tick_ = lv_tick_get();
     open_dir(library_.root(), 0);
 }
@@ -217,6 +219,8 @@ lv_subject_t* BaseViewModel::add_selected_subject() { return add_selected_subjec
 lv_subject_t* BaseViewModel::add_version_subject() { return add_version_subject_.native(); }
 lv_subject_t* BaseViewModel::text_entry_subject() { return text_entry_subject_.native(); }
 lv_subject_t* BaseViewModel::favorite_subject() { return favorite_subject_.native(); }
+lv_subject_t* BaseViewModel::queue_selected_subject() { return queue_selected_subject_.native(); }
+lv_subject_t* BaseViewModel::queue_version_subject() { return queue_version_subject_.native(); }
 lv_subject_t* BaseViewModel::toast_subject() { return toast_subject_.native(); }
 const std::string& BaseViewModel::toast_message() const { return toast_message_; }
 int BaseViewModel::toast_tone() const { return toast_tone_; }
@@ -840,6 +844,64 @@ void BaseViewModel::toggle_favorite() {
 }
 
 bool BaseViewModel::is_favorite() const { return favorite_subject_.value(); }
+
+void BaseViewModel::open_queue() {
+    if (queue_.empty()) {
+        notify("Nothing playing", 2);
+        return;
+    }
+    title_subject_.set("Up Next");
+    // Start on the track playing now so the context is clear.
+    queue_selected_ = (order_pos_ >= 0 && order_pos_ < static_cast<int>(play_order_.size()))
+                          ? order_pos_
+                          : 0;
+    queue_selected_subject_.set(queue_selected_);
+    queue_version_subject_.set(queue_version_subject_.value() + 1);
+    model_.set_current_page(model::AppPage::Queue);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+int BaseViewModel::queue_count() const { return static_cast<int>(play_order_.size()); }
+
+std::string BaseViewModel::queue_label(int pos) const {
+    if (pos < 0 || pos >= static_cast<int>(play_order_.size())) {
+        return "";
+    }
+    const int idx = play_order_[pos];
+    if (idx < 0 || idx >= static_cast<int>(queue_names_.size())) {
+        return "";
+    }
+    return queue_names_[idx];
+}
+
+bool BaseViewModel::queue_is_current(int pos) const { return pos == order_pos_; }
+
+void BaseViewModel::queue_move(int delta) {
+    const int count = queue_count();
+    if (count == 0) {
+        return;
+    }
+    queue_selected_ = std::clamp(queue_selected_ + delta, 0, count - 1);
+    queue_selected_subject_.set(queue_selected_);
+}
+
+void BaseViewModel::queue_activate() {
+    if (queue_selected_ < 0 || queue_selected_ >= static_cast<int>(play_order_.size())) {
+        return;
+    }
+    play_queue_index(play_order_[queue_selected_]);
+    return_to_now_playing();
+}
+
+void BaseViewModel::queue_back() { return_to_now_playing(); }
+
+void BaseViewModel::return_to_now_playing() {
+    // Queue is a sub-view of Now Playing, so go straight there WITHOUT running
+    // show_now_playing_page() (which would record Queue as return_page_ and trap
+    // the user bouncing between Now Playing and Queue).
+    model_.set_current_page(model::AppPage::NowPlaying);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
 
 void BaseViewModel::open_add_to_playlist(std::vector<std::string> paths, model::AppPage return_page) {
     if (paths.empty()) {

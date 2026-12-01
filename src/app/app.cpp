@@ -191,6 +191,12 @@ private:
             case 'd': view_model_.volume_up(); return true;
             case 'r': view_model_.cycle_repeat(); return true;
             case 't': view_model_.toggle_shuffle(); return true;
+            // Media shortcuts on the number row: prev / play / next / fav / queue.
+            case '4': view_model_.prev_track(); return true;
+            case '5': view_model_.toggle_play(); return true;
+            case '6': view_model_.next_track(); return true;
+            case '7': view_model_.toggle_favorite(); return true;
+            case '8': view_model_.open_queue(); return true;
             case LV_KEY_BACKSPACE: view_model_.toggle_screen(); return true;
             default: break;
         }
@@ -219,9 +225,16 @@ private:
             case model::AppPage::NowPlaying:
                 if (k == 'p') { view_model_.add_current_track(); return true; }
                 if (k == 'g') { view_model_.toggle_favorite(); return true; }
+                if (enter) { view_model_.open_queue(); return true; }
                 if (left) { view_model_.seek_relative(-10); return true; }
                 if (right) { view_model_.seek_relative(10); return true; }
                 if (esc) { view_model_.toggle_now_playing(); return true; }
+                break;
+            case model::AppPage::Queue:
+                if (up) { view_model_.queue_move(-1); return true; }
+                if (down) { view_model_.queue_move(1); return true; }
+                if (enter || right) { view_model_.queue_activate(); return true; }
+                if (left || esc) { view_model_.queue_back(); return true; }
                 break;
             case model::AppPage::Playlists:
                 if (up) { view_model_.playlist_move(-1); return true; }

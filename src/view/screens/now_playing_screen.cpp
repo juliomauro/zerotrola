@@ -44,9 +44,15 @@ NowPlayingScreen::NowPlayingScreen(viewmodel::BaseViewModel& view_model, app::As
 void NowPlayingScreen::build_content(lv_obj_t* content) {
     const auto colors = view::palette(view_model().is_dark_mode());
 
+    // Stack the player over a discreet shortcut strip.
+    lv_obj_set_flex_flow(content, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(content, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
     auto* row = lv_obj_create(content);
     lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_width(row, LV_PCT(100));
+    lv_obj_set_flex_grow(row, 1);
+    lv_obj_set_style_min_height(row, 0, 0);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_all(row, 10, 0);
@@ -56,7 +62,7 @@ void NowPlayingScreen::build_content(lv_obj_t* content) {
     // --- Cover art box (left) ---
     art_box_ = lv_obj_create(row);
     lv_obj_remove_style_all(art_box_);
-    lv_obj_set_size(art_box_, 118, 118);
+    lv_obj_set_size(art_box_, 100, 100);
     lv_obj_set_style_radius(art_box_, 6, 0);
     lv_obj_set_style_clip_corner(art_box_, true, 0);
     lv_obj_set_style_bg_opa(art_box_, LV_OPA_COVER, 0);
@@ -67,7 +73,7 @@ void NowPlayingScreen::build_content(lv_obj_t* content) {
 
     placeholder_ = lv_label_create(art_box_);
     lv_label_set_text(placeholder_, LV_SYMBOL_AUDIO);
-    lv_obj_set_style_text_font(placeholder_, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_font(placeholder_, &lv_font_montserrat_24, 0);
     lv_obj_set_style_text_color(placeholder_, colors.text_disabled, 0);
     lv_obj_center(placeholder_);
 
@@ -109,13 +115,59 @@ void NowPlayingScreen::build_content(lv_obj_t* content) {
     lv_obj_set_style_bg_color(bar_, colors.border, LV_PART_MAIN);
     lv_obj_set_style_bg_color(bar_, colors.primary, LV_PART_INDICATOR);
 
-    time_label_ = lv_label_create(col);
+    // Time and playback state share one row, so the status never collides with
+    // the bottom shortcut strip.
+    auto* time_row = lv_obj_create(col);
+    lv_obj_remove_style_all(time_row);
+    lv_obj_set_width(time_row, LV_PCT(100));
+    lv_obj_set_height(time_row, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(time_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(time_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(time_row, 10, 0);
+    lv_obj_clear_flag(time_row, LV_OBJ_FLAG_SCROLLABLE);
+
+    time_label_ = lv_label_create(time_row);
     lv_obj_set_style_text_font(time_label_, small_font ? small_font : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(time_label_, colors.text_secondary, 0);
 
-    state_label_ = lv_label_create(col);
+    state_label_ = lv_label_create(time_row);
+    lv_label_set_long_mode(state_label_, LV_LABEL_LONG_CLIP);
+    lv_obj_set_flex_grow(state_label_, 1);
+    lv_obj_set_style_min_width(state_label_, 0, 0);
     lv_obj_set_style_text_font(state_label_, small_font ? small_font : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(state_label_, colors.primary, 0);
+
+    // Discreet shortcut strip: each icon sits over its physical number key.
+    // X centers measured from a device photo of keys 4..8 under the 320 px
+    // display (~50 px apart, key 6 near center).
+    struct KeyHint {
+        const char* glyph;
+        int center_x;
+    };
+    static constexpr KeyHint kHints[] = {
+        {LV_SYMBOL_PREV, 54},   // 4
+        {LV_SYMBOL_PLAY, 104},  // 5
+        {LV_SYMBOL_NEXT, 154},  // 6
+        {LV_SYMBOL_OK, 204},    // 7
+        {LV_SYMBOL_LIST, 254},  // 8
+    };
+    auto* hint_bar = lv_obj_create(content);
+    lv_obj_remove_style_all(hint_bar);
+    lv_obj_set_width(hint_bar, LV_PCT(100));
+    lv_obj_set_height(hint_bar, 18);
+    lv_obj_clear_flag(hint_bar, LV_OBJ_FLAG_SCROLLABLE);
+    const lv_font_t* hint_font = small_font ? small_font : &lv_font_montserrat_12;
+    constexpr int kCell = 22;  // fixed cell so the glyph centers on the key column
+    for (const auto& h : kHints) {
+        auto* icon = lv_label_create(hint_bar);
+        lv_label_set_text(icon, h.glyph);
+        lv_obj_set_width(icon, kCell);
+        lv_obj_set_style_text_align(icon, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_font(icon, hint_font, 0);
+        lv_obj_set_style_text_color(icon, colors.accent, 0);
+        // The cell's center lands on the key column center.
+        lv_obj_align(icon, LV_ALIGN_LEFT_MID, h.center_x - kCell / 2, 0);
+    }
 
     update_meta();
     update_cover();
@@ -147,32 +199,26 @@ void NowPlayingScreen::update_progress() {
 }
 
 void NowPlayingScreen::update_state() {
-    const bool playing = lv_subject_get_int(view_model().playing_subject()) != 0;
-    const bool muted = lv_subject_get_int(view_model().muted_subject()) != 0;
-    const int volume = lv_subject_get_int(view_model().volume_subject());
-
-    std::string text = playing ? LV_SYMBOL_PLAY : LV_SYMBOL_PAUSE;
-    text += "    ";
-    if (muted) {
-        text += std::string(LV_SYMBOL_MUTE) + " muted";
-    } else {
-        char vol[16];
-        std::snprintf(vol, sizeof(vol), "%s %d%%", LV_SYMBOL_VOLUME_MAX, volume);
-        text += vol;
-    }
-
+    // Play/pause and volume now live in the title bar; here we only show the
+    // active playback modes next to the time.
+    std::string text;
     const int repeat = lv_subject_get_int(view_model().repeat_subject());
-    const bool shuffle = lv_subject_get_int(view_model().shuffle_subject()) != 0;
     if (repeat == 1) {
-        text += std::string("   ") + LV_SYMBOL_LOOP;
+        text += LV_SYMBOL_LOOP;
     } else if (repeat == 2) {
-        text += std::string("   ") + LV_SYMBOL_LOOP + "1";
+        text += std::string(LV_SYMBOL_LOOP) + "1";
     }
-    if (shuffle) {
-        text += std::string("   ") + LV_SYMBOL_SHUFFLE;
+    if (lv_subject_get_int(view_model().shuffle_subject()) != 0) {
+        if (!text.empty()) {
+            text += "  ";
+        }
+        text += LV_SYMBOL_SHUFFLE;
     }
     if (lv_subject_get_int(view_model().favorite_subject()) != 0) {
-        text += "   " LV_SYMBOL_OK " Fav";
+        if (!text.empty()) {
+            text += "  ";
+        }
+        text += LV_SYMBOL_OK " Fav";
     }
 
     lv_label_set_text(state_label_, text.c_str());

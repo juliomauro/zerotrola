@@ -14,6 +14,7 @@
 #include "library_screen.h"
 #include "now_playing_screen.h"
 #include "playlists_screen.h"
+#include "queue_screen.h"
 #include "settings_screen.h"
 #include "text_entry_screen.h"
 
@@ -156,6 +157,12 @@ void ScreenManager::show_text_entry_screen() {
     has_loaded_page_ = true;
 }
 
+void ScreenManager::show_queue_screen() {
+    load_screen(std::make_unique<screen::QueueScreen>(view_model_, assets_));
+    loaded_page_ = model::AppPage::Queue;
+    has_loaded_page_ = true;
+}
+
 void ScreenManager::request_page(model::AppPage page) {
     requested_page_ = page;
 
@@ -200,6 +207,9 @@ void ScreenManager::flush_requested_page() {
             break;
         case model::AppPage::TextEntry:
             show_text_entry_screen();
+            break;
+        case model::AppPage::Queue:
+            show_queue_screen();
             break;
         case model::AppPage::Home:
         default:

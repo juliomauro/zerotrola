@@ -100,7 +100,7 @@ void TitleBar::build() {
     auto* title = lv_label_create(core_obj_);
     lv_label_bind_text(title, view_model_.title_subject(), nullptr);
     lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(title, 142);
+    lv_obj_set_width(title, 96);
     const lv_font_t* title_font = assets_.load_standard_font(14);
     lv_obj_set_style_text_font(title, title_font ? title_font : &lv_font_montserrat_14, 0);
     lv_obj_set_height(title, lv_font_get_line_height(title_font ? title_font : &lv_font_montserrat_14));
@@ -109,7 +109,7 @@ void TitleBar::build() {
 
     auto* status = lv_obj_create(core_obj_);
     lv_obj_remove_style_all(status);
-    lv_obj_set_size(status, 160, LV_PCT(100));
+    lv_obj_set_size(status, 212, LV_PCT(100));
     lv_obj_align(status, LV_ALIGN_RIGHT_MID, -5, 0);
     lv_obj_set_flex_flow(status, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(status, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -125,6 +125,12 @@ void TitleBar::build() {
     if (!status_font) {
         status_font = &lv_font_montserrat_14;
     }
+    // Now-playing status: play/pause + volume, shown whenever a track is loaded.
+    play_label_ = lv_label_create(status);
+    configure_label(play_label_, view_model_.dark_mode_subject(), status_font, 16);
+    volume_label_ = lv_label_create(status);
+    configure_label(volume_label_, view_model_.dark_mode_subject(), status_font, 40);
+
     wifi_label_ = lv_label_create(status);
     configure_label(wifi_label_, view_model_.dark_mode_subject(), icon_font, 18);
     ethernet_label_ = lv_label_create(status);
@@ -136,9 +142,43 @@ void TitleBar::build() {
     time_label_ = lv_label_create(status);
     configure_label(time_label_, view_model_.dark_mode_subject(), status_font, 42);
 
+    lv_subject_add_observer_obj(view_model_.playing_subject(), playback_cb, play_label_, this);
+    lv_subject_add_observer_obj(view_model_.volume_subject(), playback_cb, play_label_, this);
+    lv_subject_add_observer_obj(view_model_.muted_subject(), playback_cb, play_label_, this);
+    lv_subject_add_observer_obj(view_model_.now_playing_subject(), playback_cb, play_label_, this);
+
     refresh_time();
     refresh_device_status();
+    refresh_playback();
     refresh_timer_ = lv_timer_create(refresh_timer_cb, 1000, this);
+}
+
+void TitleBar::refresh_playback() {
+    const char* track = lv_subject_get_string(view_model_.now_playing_subject());
+    const bool has_track = track != nullptr && track[0] != '\0';
+    set_visible(play_label_, has_track);
+    set_visible(volume_label_, has_track);
+    if (!has_track) {
+        return;
+    }
+    const bool playing = lv_subject_get_int(view_model_.playing_subject()) != 0;
+    lv_label_set_text(play_label_, playing ? LV_SYMBOL_PLAY : LV_SYMBOL_PAUSE);
+    if (lv_subject_get_int(view_model_.muted_subject()) != 0) {
+        lv_label_set_text(volume_label_, LV_SYMBOL_MUTE);
+    } else {
+        std::array<char, 8> percent{};
+        std::snprintf(percent.data(), percent.size(), "%d%%",
+                      std::clamp(lv_subject_get_int(view_model_.volume_subject()), 0, 100));
+        lv_label_set_text(volume_label_, percent.data());
+    }
+}
+
+void TitleBar::playback_cb(lv_observer_t* observer, lv_subject_t* subject) {
+    LV_UNUSED(subject);
+    auto* title_bar = static_cast<TitleBar*>(lv_observer_get_user_data(observer));
+    if (title_bar) {
+        title_bar->refresh_playback();
+    }
 }
 
 void TitleBar::refresh_time() {
