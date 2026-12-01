@@ -14,6 +14,16 @@ set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 set(APP_MAINTAINER "Julio Mauro <juliomauro@users.noreply.github.com>" CACHE STRING "Debian package maintainer")
 set(APP_PACKAGE_DESCRIPTION "Zerotrola music player for CardputerZero" CACHE STRING "Debian package summary")
 set(APP_INSTALL_SYSTEMD_SERVICE ON CACHE BOOL "Install a systemd service file for embedded deployments")
+# The store rejects root system services. Leave APP_SERVICE_USER empty to run the
+# optional service under a transient DynamicUser, or set it to a specific
+# non-root login user (e.g. the device's main user) so the service can reach that
+# user's config, music and audio session.
+set(APP_SERVICE_USER "" CACHE STRING "Non-root user for the systemd service; empty uses DynamicUser=yes")
+if(APP_SERVICE_USER)
+    set(APP_SERVICE_IDENTITY "User=${APP_SERVICE_USER}")
+else()
+    set(APP_SERVICE_IDENTITY "DynamicUser=yes")
+endif()
 
 set(APP_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/package")
 configure_file(

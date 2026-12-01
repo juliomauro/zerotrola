@@ -58,26 +58,27 @@ Package names are first-come, first-served by GitHub login.
 > it after watching. Later version updates merge automatically once validation
 > passes.
 
-## Package conformance — needs a decision
+## Package conformance
 
-The store validates the `.deb` structure. Our CPack package (from the M5Stack
-template) currently differs from the AppBuilder-documented layout in ways that
-may trip the validator. Confirm against the portal's preflight before relying on
-any of this:
+Checked against the store's actual validator
+(`CardputerZero/packages` → `.github/scripts/validate-package-pr.sh`,
+`install_path_policy.py`). The package now satisfies it:
 
-| Item | Store expectation | Our package | Action |
-| --- | --- | --- | --- |
-| systemd service user | **non-root** (`User=`/`DynamicUser=`); root is rejected | runs as root | Needs a non-root `User=` **plus** `SupplementaryGroups=video,input,audio,render` so it can still reach `/dev/fb0`, the keypad and audio. Must be tested on the device. |
-| maintainer scripts | `DEBIAN/postinst` enables+starts the service, `DEBIAN/prerm` stops+disables it | none present | Add both to the CPack config if the store requires the service to auto-start. |
-| executable path | `usr/share/APPLaunch/bin/<exe>` | `usr/bin/zerotrola` | May be accepted as-is (the `.desktop` and service point at `/usr/bin/zerotrola`); verify with the preflight. |
+| Item | Validator rule | Our package |
+| --- | --- | --- |
+| systemd service user | a bundled `*.service` under `*/systemd/system/` must not run as root (needs `User=<non-root>` or `DynamicUser=yes`) | **`DynamicUser=yes`** + `SupplementaryGroups=video input render audio` — passes |
+| `.desktop` | **required** at `usr/share/APPLaunch/applications/*.desktop` | present |
+| maintainer scripts | `postinst`/`prerm` are only scanned for dangerous patterns **if present**; not required | none shipped |
+| executable path | `usr/bin/` is an allowed install root | `usr/bin/zerotrola` |
+| architecture | `arm64` or `all` | `arm64` |
+| Maintainer | must not be the template/M5Stack default | `Julio Mauro <…@users.noreply.github.com>` |
+| shared-dir names | files under shared dirs must start with the package name | `APPLaunch/share/images/zerotrola*.png` |
+| file size | no numeric limit in the validator | — |
 
-Maintainer is already `Julio Mauro <…@users.noreply.github.com>` (not the
-template default), and the shared `APPLaunch/share/images` files are all prefixed
-`zerotrola`, so those common rejections do not apply.
-
-The non-root service change is the one real code change required and it touches
-device permissions, so it should be made in the CMake packaging and verified on
-the Cardputer before submitting.
+The service is **optional autostart** and is disabled by default; the app is
+normally launched by the APPLaunch launcher, which runs `/usr/bin/zerotrola` as
+the logged-in user. The service user is configurable with
+`-DAPP_SERVICE_USER=<login-user>` (empty = `DynamicUser=yes`).
 
 ## What only you can do
 
