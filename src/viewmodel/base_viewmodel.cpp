@@ -29,6 +29,7 @@ struct HomeEntry {
 };
 constexpr HomeEntry kHomeEntries[] = {
     {"Music Library", model::AppPage::Library},
+    {"Playlists", model::AppPage::Playlists},
     {"Surprise me", model::AppPage::NowPlaying},  // special-cased: plays a random track
     {"Settings", model::AppPage::Settings},
     {"Help", model::AppPage::Help},
@@ -55,6 +56,20 @@ std::string default_music_root() {
         }
     }
     return ".";
+}
+
+std::string playlists_dir() {
+    if (const char* xdg = std::getenv("XDG_CONFIG_HOME")) {
+        if (xdg[0] != '\0') {
+            return (fs::path(xdg) / "zerotrola" / "playlists").string();
+        }
+    }
+    if (const char* home = std::getenv("HOME")) {
+        if (home[0] != '\0') {
+            return (fs::path(home) / ".config" / "zerotrola" / "playlists").string();
+        }
+    }
+    return "playlists";
 }
 
 std::vector<uint8_t> read_file(const std::string& path) {
@@ -135,6 +150,7 @@ bool decode_image(const uint8_t* data, std::size_t len, int target,
 
 BaseViewModel::BaseViewModel()
     : library_(default_music_root()),
+      playlists_(playlists_dir()),
       title_subject_(model_.app_title()),
       dark_mode_subject_(model_.dark_mode()),
       current_page_subject_(page_to_int(model_.current_page())),
@@ -157,7 +173,13 @@ BaseViewModel::BaseViewModel()
       settings_selected_subject_(0),
       settings_version_subject_(0),
       picker_selected_subject_(0),
-      picker_version_subject_(0) {
+      picker_version_subject_(0),
+      playlist_selected_subject_(0),
+      playlist_version_subject_(0),
+      add_selected_subject_(0),
+      add_version_subject_(0),
+      text_entry_subject_(""),
+      favorite_subject_(false) {
     last_activity_tick_ = lv_tick_get();
     open_dir(library_.root(), 0);
 }
@@ -188,6 +210,12 @@ lv_subject_t* BaseViewModel::settings_selected_subject() { return settings_selec
 lv_subject_t* BaseViewModel::settings_version_subject() { return settings_version_subject_.native(); }
 lv_subject_t* BaseViewModel::picker_selected_subject() { return picker_selected_subject_.native(); }
 lv_subject_t* BaseViewModel::picker_version_subject() { return picker_version_subject_.native(); }
+lv_subject_t* BaseViewModel::playlist_selected_subject() { return playlist_selected_subject_.native(); }
+lv_subject_t* BaseViewModel::playlist_version_subject() { return playlist_version_subject_.native(); }
+lv_subject_t* BaseViewModel::add_selected_subject() { return add_selected_subject_.native(); }
+lv_subject_t* BaseViewModel::add_version_subject() { return add_version_subject_.native(); }
+lv_subject_t* BaseViewModel::text_entry_subject() { return text_entry_subject_.native(); }
+lv_subject_t* BaseViewModel::favorite_subject() { return favorite_subject_.native(); }
 
 // --- Theme / page ---
 bool BaseViewModel::is_dark_mode() const { return model_.dark_mode(); }
@@ -276,6 +304,8 @@ void BaseViewModel::home_activate() {
     if (page == model::AppPage::Library) {
         open_dir(library_.root(), 0);
         show_library_page();
+    } else if (page == model::AppPage::Playlists) {
+        open_playlists();
     } else if (page == model::AppPage::Settings) {
         show_settings_page();
     } else if (page == model::AppPage::Help) {
@@ -603,6 +633,7 @@ void BaseViewModel::play_queue_index(int index) {
     position_subject_.set(0);
     duration_subject_.set(static_cast<int>(engine_.duration_seconds()));
     playing_subject_.set(true);
+    update_favorite_state();
 }
 
 void BaseViewModel::toggle_play() {
@@ -692,6 +723,213 @@ void BaseViewModel::play_surprise() {
     }
     play_queue_index(idx);
     show_now_playing_page();
+}
+
+// --- Playlists & favorites (Phase C) ---
+void BaseViewModel::play_track_list(const std::vector<std::string>& paths, const std::string& title) {
+    if (paths.empty()) {
+        return;
+    }
+    current_dir_.clear();   // not a folder-backed queue
+    entries_.clear();
+    queue_ = paths;
+    queue_names_.clear();
+    for (const auto& p : paths) {
+        queue_names_.push_back(fs::path(p).filename().string());
+    }
+    queue_index_ = -1;
+    rebuild_play_order();
+    title_subject_.set(title.c_str());
+    play_queue_index(0);
+    show_now_playing_page();
+}
+
+std::vector<std::string> BaseViewModel::collect_library_selection() const {
+    std::vector<std::string> out;
+    if (entries_.empty() || selected_ < 0 || selected_ >= static_cast<int>(entries_.size())) {
+        return out;
+    }
+    const auto& entry = entries_[selected_];
+    if (entry.is_dir) {
+        for (const auto& e : library_.list(entry.path)) {
+            if (!e.is_dir) {
+                out.push_back(e.path);
+            }
+        }
+    } else {
+        out.push_back(entry.path);
+    }
+    return out;
+}
+
+void BaseViewModel::update_favorite_state() {
+    const bool fav = queue_index_ >= 0 && queue_index_ < static_cast<int>(queue_.size()) &&
+                     playlists_.contains(model::kFavoritesName, queue_[queue_index_]);
+    favorite_subject_.set(fav);
+}
+
+void BaseViewModel::open_playlists() {
+    playlists_.reload();
+    title_subject_.set("Playlists");
+    playlist_selected_ = 0;
+    playlist_selected_subject_.set(0);
+    playlist_version_subject_.set(playlist_version_subject_.value() + 1);
+    model_.set_current_page(model::AppPage::Playlists);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+int BaseViewModel::playlist_count() const {
+    return static_cast<int>(playlists_.all().size());
+}
+
+std::string BaseViewModel::playlist_label(int index) const {
+    const auto& all = playlists_.all();
+    if (index < 0 || index >= static_cast<int>(all.size())) {
+        return "";
+    }
+    return all[index].name + " (" + std::to_string(all[index].tracks.size()) + ")";
+}
+
+void BaseViewModel::playlist_move(int delta) {
+    const int count = playlist_count();
+    if (count == 0) {
+        return;
+    }
+    playlist_selected_ = std::clamp(playlist_selected_ + delta, 0, count - 1);
+    playlist_selected_subject_.set(playlist_selected_);
+}
+
+void BaseViewModel::playlist_activate() {
+    const auto& all = playlists_.all();
+    if (playlist_selected_ < 0 || playlist_selected_ >= static_cast<int>(all.size())) {
+        return;
+    }
+    const auto& pl = all[playlist_selected_];
+    std::vector<std::string> tracks;
+    for (const auto& t : pl.tracks) {
+        std::error_code ec;
+        if (fs::is_regular_file(t, ec)) {
+            tracks.push_back(t);
+        }
+    }
+    return_page_ = model::AppPage::Playlists;
+    play_track_list(tracks, pl.name);
+}
+
+void BaseViewModel::playlist_back() { show_home_page(); }
+
+void BaseViewModel::toggle_favorite() {
+    if (queue_index_ < 0 || queue_index_ >= static_cast<int>(queue_.size())) {
+        return;
+    }
+    bool added = false;
+    playlists_.toggle_track(model::kFavoritesName, queue_[queue_index_], added);
+    favorite_subject_.set(added);
+}
+
+bool BaseViewModel::is_favorite() const { return favorite_subject_.value(); }
+
+void BaseViewModel::open_add_to_playlist(std::vector<std::string> paths, model::AppPage return_page) {
+    if (paths.empty()) {
+        return;
+    }
+    pending_add_paths_ = std::move(paths);
+    add_return_page_ = return_page;
+    playlists_.reload();
+    add_selected_ = 0;
+    add_selected_subject_.set(0);
+    add_version_subject_.set(add_version_subject_.value() + 1);
+    model_.set_current_page(model::AppPage::AddToPlaylist);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+void BaseViewModel::add_from_library() {
+    open_add_to_playlist(collect_library_selection(), model::AppPage::Library);
+}
+
+void BaseViewModel::add_current_track() {
+    if (queue_index_ < 0 || queue_index_ >= static_cast<int>(queue_.size())) {
+        return;
+    }
+    open_add_to_playlist({queue_[queue_index_]}, model::AppPage::NowPlaying);
+}
+
+int BaseViewModel::add_count() const {
+    return 1 + static_cast<int>(playlists_.all().size());  // row 0 = "+ New playlist"
+}
+
+std::string BaseViewModel::add_label(int index) const {
+    if (index == 0) {
+        return std::string(LV_SYMBOL_PLUS) + " New playlist";
+    }
+    const auto& all = playlists_.all();
+    const int i = index - 1;
+    if (i < 0 || i >= static_cast<int>(all.size())) {
+        return "";
+    }
+    return all[i].name;
+}
+
+void BaseViewModel::add_move(int delta) {
+    const int count = add_count();
+    add_selected_ = std::clamp(add_selected_ + delta, 0, count - 1);
+    add_selected_subject_.set(add_selected_);
+}
+
+void BaseViewModel::add_activate() {
+    if (add_selected_ == 0) {
+        // New playlist: go type a name (pending paths are kept).
+        text_buffer_.clear();
+        text_entry_subject_.set("");
+        model_.set_current_page(model::AppPage::TextEntry);
+        current_page_subject_.set(page_to_int(model_.current_page()));
+        return;
+    }
+    const auto& all = playlists_.all();
+    const int i = add_selected_ - 1;
+    if (i >= 0 && i < static_cast<int>(all.size())) {
+        playlists_.add_tracks(all[i].name, pending_add_paths_);
+        update_favorite_state();
+    }
+    model_.set_current_page(add_return_page_);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+void BaseViewModel::add_back() {
+    model_.set_current_page(add_return_page_);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+const std::string& BaseViewModel::text_entry_value() const { return text_buffer_; }
+
+void BaseViewModel::text_entry_char(char c) {
+    if (text_buffer_.size() < 48) {
+        text_buffer_.push_back(c);
+        text_entry_subject_.set(text_buffer_.c_str());
+    }
+}
+
+void BaseViewModel::text_entry_backspace() {
+    if (!text_buffer_.empty()) {
+        text_buffer_.pop_back();
+        text_entry_subject_.set(text_buffer_.c_str());
+    }
+}
+
+void BaseViewModel::text_entry_confirm() {
+    if (text_buffer_.empty()) {
+        return;
+    }
+    playlists_.create(text_buffer_);
+    playlists_.add_tracks(text_buffer_, pending_add_paths_);
+    update_favorite_state();
+    model_.set_current_page(add_return_page_);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+void BaseViewModel::text_entry_cancel() {
+    model_.set_current_page(model::AppPage::AddToPlaylist);
+    current_page_subject_.set(page_to_int(model_.current_page()));
 }
 
 void BaseViewModel::seek_relative(int seconds) {

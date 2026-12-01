@@ -129,6 +129,7 @@ void NowPlayingScreen::build_content(lv_obj_t* content) {
     lv_subject_add_observer_obj(view_model().muted_subject(), state_cb, title_label_, this);
     lv_subject_add_observer_obj(view_model().repeat_subject(), state_cb, title_label_, this);
     lv_subject_add_observer_obj(view_model().shuffle_subject(), state_cb, title_label_, this);
+    lv_subject_add_observer_obj(view_model().favorite_subject(), state_cb, title_label_, this);
     lv_subject_add_observer_obj(view_model().artist_subject(), meta_cb, title_label_, this);
     lv_subject_add_observer_obj(view_model().album_subject(), meta_cb, title_label_, this);
     lv_subject_add_observer_obj(view_model().cover_version_subject(), cover_cb, title_label_, this);
@@ -169,6 +170,9 @@ void NowPlayingScreen::update_state() {
     }
     if (shuffle) {
         text += std::string("   ") + LV_SYMBOL_SHUFFLE;
+    }
+    if (lv_subject_get_int(view_model().favorite_subject()) != 0) {
+        text += "   " LV_SYMBOL_OK " Fav";
     }
 
     lv_label_set_text(state_label_, text.c_str());

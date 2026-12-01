@@ -168,6 +168,17 @@ private:
         const model::AppPage page = view_model_.current_page();
         const uint32_t k = to_lower(key);
 
+        // The text-entry screen captures the whole keyboard.
+        if (page == model::AppPage::TextEntry) {
+            if (key == LV_KEY_ENTER) { view_model_.text_entry_confirm(); return true; }
+            if (key == LV_KEY_ESC) { view_model_.text_entry_cancel(); return true; }
+            if (key == LV_KEY_BACKSPACE) { view_model_.text_entry_backspace(); return true; }
+            if (k == ' ' || (k >= 'a' && k <= 'z') || (k >= '0' && k <= '9') || k == '-') {
+                view_model_.text_entry_char(static_cast<char>(k));
+            }
+            return true;
+        }
+
         // Playback controls work on every page.
         switch (k) {
             case '\t': view_model_.toggle_now_playing(); return true;
@@ -199,16 +210,33 @@ private:
                 if (enter || right) { view_model_.home_activate(); return true; }
                 break;
             case model::AppPage::Library:
+                if (k == 'p') { view_model_.add_from_library(); return true; }
                 if (up) { view_model_.move_selection(-1); return true; }
                 if (down) { view_model_.move_selection(1); return true; }
                 if (enter || right) { view_model_.activate_selection(); return true; }
                 if (left || esc) { view_model_.go_up(); return true; }
                 break;
             case model::AppPage::NowPlaying:
+                if (k == 'p') { view_model_.add_current_track(); return true; }
+                if (k == 'g') { view_model_.toggle_favorite(); return true; }
                 if (left) { view_model_.seek_relative(-10); return true; }
                 if (right) { view_model_.seek_relative(10); return true; }
                 if (esc) { view_model_.toggle_now_playing(); return true; }
                 break;
+            case model::AppPage::Playlists:
+                if (up) { view_model_.playlist_move(-1); return true; }
+                if (down) { view_model_.playlist_move(1); return true; }
+                if (enter || right) { view_model_.playlist_activate(); return true; }
+                if (left || esc) { view_model_.playlist_back(); return true; }
+                break;
+            case model::AppPage::AddToPlaylist:
+                if (up) { view_model_.add_move(-1); return true; }
+                if (down) { view_model_.add_move(1); return true; }
+                if (enter || right) { view_model_.add_activate(); return true; }
+                if (esc || left) { view_model_.add_back(); return true; }
+                break;
+            case model::AppPage::TextEntry:
+                break;  // handled above
             case model::AppPage::Settings:
                 if (up) { view_model_.settings_move(-1); return true; }
                 if (down) { view_model_.settings_move(1); return true; }

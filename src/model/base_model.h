@@ -16,6 +16,9 @@ enum class AppPage {
     About        = 4,
     Help         = 5,
     FolderPicker = 6,
+    Playlists    = 7,
+    AddToPlaylist = 8,
+    TextEntry    = 9,
 };
 
 class BaseModel {

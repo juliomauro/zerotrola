@@ -215,6 +215,27 @@ uint32_t map_evdev_key(uint16_t code) {
             return 'r';
         case KEY_T:
             return 't';
+        // Remaining letters/digits, for text entry (new playlist name).
+        case KEY_B: return 'b';
+        case KEY_G: return 'g';
+        case KEY_H: return 'h';
+        case KEY_I: return 'i';
+        case KEY_J: return 'j';
+        case KEY_K: return 'k';
+        case KEY_L: return 'l';
+        case KEY_M: return 'm';
+        case KEY_N: return 'n';
+        case KEY_O: return 'o';
+        case KEY_P: return 'p';
+        case KEY_U: return 'u';
+        case KEY_V: return 'v';
+        case KEY_Y: return 'y';
+        case KEY_0: return '0';
+        case KEY_1: return '1';
+        case KEY_2: return '2';
+        case KEY_3: return '3';
+        case KEY_9: return '9';
+        case KEY_MINUS: return '-';
         case KEY_SPACE:
             return ' ';
         case KEY_ENTER:

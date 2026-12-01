@@ -7,12 +7,15 @@
 #include "screen_manager.h"
 
 #include "about_screen.h"
+#include "add_to_playlist_screen.h"
 #include "folder_picker_screen.h"
 #include "help_screen.h"
 #include "home_screen.h"
 #include "library_screen.h"
 #include "now_playing_screen.h"
+#include "playlists_screen.h"
 #include "settings_screen.h"
+#include "text_entry_screen.h"
 
 namespace app {
 namespace {
@@ -100,6 +103,24 @@ void ScreenManager::show_folder_picker_screen() {
     has_loaded_page_ = true;
 }
 
+void ScreenManager::show_playlists_screen() {
+    load_screen(std::make_unique<screen::PlaylistsScreen>(view_model_, assets_));
+    loaded_page_ = model::AppPage::Playlists;
+    has_loaded_page_ = true;
+}
+
+void ScreenManager::show_add_to_playlist_screen() {
+    load_screen(std::make_unique<screen::AddToPlaylistScreen>(view_model_, assets_));
+    loaded_page_ = model::AppPage::AddToPlaylist;
+    has_loaded_page_ = true;
+}
+
+void ScreenManager::show_text_entry_screen() {
+    load_screen(std::make_unique<screen::TextEntryScreen>(view_model_, assets_));
+    loaded_page_ = model::AppPage::TextEntry;
+    has_loaded_page_ = true;
+}
+
 void ScreenManager::request_page(model::AppPage page) {
     requested_page_ = page;
 
@@ -135,6 +156,15 @@ void ScreenManager::flush_requested_page() {
             break;
         case model::AppPage::FolderPicker:
             show_folder_picker_screen();
+            break;
+        case model::AppPage::Playlists:
+            show_playlists_screen();
+            break;
+        case model::AppPage::AddToPlaylist:
+            show_add_to_playlist_screen();
+            break;
+        case model::AppPage::TextEntry:
+            show_text_entry_screen();
             break;
         case model::AppPage::Home:
         default:

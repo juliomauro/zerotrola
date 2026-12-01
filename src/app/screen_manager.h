@@ -31,6 +31,9 @@ public:
     void show_about_screen();
     void show_help_screen();
     void show_folder_picker_screen();
+    void show_playlists_screen();
+    void show_add_to_playlist_screen();
+    void show_text_entry_screen();
     void request_page(model::AppPage page);
     void flush_requested_page();
     lv_obj_t* current_screen() const;

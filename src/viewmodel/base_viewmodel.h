@@ -16,6 +16,7 @@
 #include "base_model.h"
 #include "audio_engine.h"
 #include "library.h"
+#include "playlists.h"
 
 #include "lvgl.h"
 
@@ -58,6 +59,12 @@ public:
     lv_subject_t* settings_version_subject();   // int: bumps when a setting changes
     lv_subject_t* picker_selected_subject();    // int: highlighted folder-picker row
     lv_subject_t* picker_version_subject();     // int: bumps when the picker list changes
+    lv_subject_t* playlist_selected_subject();  // int: highlighted playlist row
+    lv_subject_t* playlist_version_subject();   // int: bumps when the playlist list changes
+    lv_subject_t* add_selected_subject();       // int: highlighted add-to-playlist row
+    lv_subject_t* add_version_subject();        // int: bumps when the add list changes
+    lv_subject_t* text_entry_subject();         // string: the text being typed
+    lv_subject_t* favorite_subject();           // bool: current track is in Favorites
 
     // --- Theme / page ---
     bool is_dark_mode() const;
@@ -128,6 +135,33 @@ public:
     bool shuffle() const;
     void play_surprise();       // play a random track from anywhere in the library
 
+    // --- Playlists & favorites (Phase C) ---
+    void open_playlists();                  // Home -> Playlists page (reloads from disk)
+    int playlist_count() const;
+    std::string playlist_label(int index) const;   // e.g. "Favorites (12)"
+    void playlist_move(int delta);
+    void playlist_activate();               // play the selected playlist
+    void playlist_back();                   // -> Home
+
+    void toggle_favorite();                 // add/remove the current track in Favorites
+    bool is_favorite() const;
+
+    // Add-to-playlist flow (press P in Library on a song/folder, or in Now Playing).
+    void add_from_library();                // queue the selected entry (song or whole album)
+    void add_current_track();               // queue the currently playing track
+    int add_count() const;                  // 1 ("+ New playlist") + playlists
+    std::string add_label(int index) const;
+    void add_move(int delta);
+    void add_activate();                    // new-playlist -> text entry; else add & return
+    void add_back();
+
+    // Text entry (new playlist name), driven by the key controller.
+    const std::string& text_entry_value() const;
+    void text_entry_char(char c);
+    void text_entry_backspace();
+    void text_entry_confirm();
+    void text_entry_cancel();
+
     // Cover art of the current track (embedded, folder image, or logo fallback),
     // or nullptr if nothing could be loaded.
     const lv_image_dsc_t* cover_image() const;
@@ -151,6 +185,10 @@ private:
     void refresh_entries();
     void rebuild_play_order();  // sync play_order_/order_pos_ to queue_ and shuffle_
     void refresh_picker(const std::string& dir, int select_index);
+    void play_track_list(const std::vector<std::string>& paths, const std::string& title);
+    std::vector<std::string> collect_library_selection() const;  // song, or a folder's tracks
+    void update_favorite_state();  // refresh favorite_subject_ for the current track
+    void open_add_to_playlist(std::vector<std::string> paths, model::AppPage return_page);
     void play_queue_index(int index);
     void load_tags_and_cover(const std::string& path, const std::string& name);
     bool decode_cover(const uint8_t* data, std::size_t len);
@@ -161,6 +199,7 @@ private:
     model::BaseModel model_;
     model::AudioEngine engine_;
     model::Library library_;
+    model::PlaylistStore playlists_;
 
     std::string current_dir_;
     std::vector<model::Entry> entries_;
@@ -183,6 +222,11 @@ private:
     std::string picker_dir_;                    // folder shown by the folder picker
     std::vector<std::string> picker_dirs_;      // sub-directory paths in picker_dir_
     int picker_selected_ = 0;
+    int playlist_selected_ = 0;
+    int add_selected_ = 0;
+    std::vector<std::string> pending_add_paths_;   // tracks waiting to be added to a playlist
+    std::string text_buffer_;                      // new-playlist name being typed
+    model::AppPage add_return_page_ = model::AppPage::Library;
     model::AppPage return_page_ = model::AppPage::Home;
     bool engine_started_ = false;
 
@@ -221,6 +265,12 @@ private:
     reactive::IntSubject settings_version_subject_;
     reactive::IntSubject picker_selected_subject_;
     reactive::IntSubject picker_version_subject_;
+    reactive::IntSubject playlist_selected_subject_;
+    reactive::IntSubject playlist_version_subject_;
+    reactive::IntSubject add_selected_subject_;
+    reactive::IntSubject add_version_subject_;
+    reactive::StringSubject<64> text_entry_subject_;
+    reactive::BoolSubject favorite_subject_;
 };
 
 } // namespace viewmodel
