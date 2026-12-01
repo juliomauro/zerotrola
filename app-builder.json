@@ -1,26 +1,27 @@
 {
   "app_name": "Zerotrola",
   "package_name": "zerotrola",
-  "version": "0.3.0",
+  "bin_name": "zerotrola",
+  "version": "0.3.2",
   "description": "A faithful, battery-friendly music player for the Cardputer Zero",
 
   "store": {
-    "summary": "Local music player that keeps albums in their real track order and can run with the screen off.",
-    "description": "Zerotrola is a no-nonsense local music player for the Cardputer Zero. It browses your library by folder, plays MP3/FLAC/WAV in the original track order (natural filename sort, never scrambled by tags), and keeps playing with the screen fully off to save battery. The Now Playing view shows cover art read from the file, track title, elapsed and total time, and battery level.",
+    "summary": "Local music player: real album order, playlists, favorites, screen-off play.",
+    "description": "Zerotrola is a no-nonsense local music player for the Cardputer Zero. It browses your library by folder and plays MP3/FLAC/WAV in the original track order (natural filename sort, never scrambled by tags). It keeps playing with the screen fully off to save battery, and any key wakes it. Build your own playlists by adding a whole album or a single song, favorite the playing track into an auto-managed Favorites list, and use repeat, shuffle and a surprise-me pick. The Now Playing view shows cover art read from the file, title, artist/album, elapsed and total time, and battery level.",
     "categories": ["Media"],
     "screenshots": [
-      "screenshot/zerotrola_nowplaying.png",
-      "screenshot/zerotrola_library.png",
       "screenshot/zerotrola_home.png",
+      "screenshot/zerotrola_nowplaying.png",
+      "screenshot/zerotrola_playlists.png",
+      "screenshot/zerotrola_library.png",
       "screenshot/zerotrola_settings.png",
-      "screenshot/zerotrola_help.png",
-      "screenshot/zerotrola_about.png"
+      "screenshot/zerotrola_help.png"
     ],
-    "icon": "assets/images/zerotrola.png",
+    "icon": "assets/images/zerotrola_store_256.png",
     "license": "MIT",
     "source_repo": "https://github.com/juliomauro/zerotrola",
     "author": { "github": "juliomauro", "display_name": "Julio Mauro" },
-    "share_code": "TODO",
+    "share_code": "ZTRL",
     "permissions": {
       "camera": false,
       "microphone": false,

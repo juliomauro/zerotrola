@@ -20,14 +20,17 @@
 <div align="center">
 <table>
   <tr>
-    <td align="center"><img src="./screenshot/zerotrola_nowplaying.png" width="260" alt="Now Playing" /><br><sub><b>Now Playing</b></sub></td>
-    <td align="center"><img src="./screenshot/zerotrola_library.png" width="260" alt="Library" /><br><sub><b>Library</b></sub></td>
     <td align="center"><img src="./screenshot/zerotrola_home.png" width="260" alt="Home" /><br><sub><b>Home</b></sub></td>
+    <td align="center"><img src="./screenshot/zerotrola_library.png" width="260" alt="Library" /><br><sub><b>Library</b></sub></td>
+    <td align="center"><img src="./screenshot/zerotrola_nowplaying.png" width="260" alt="Now Playing" /><br><sub><b>Now Playing</b></sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="./screenshot/zerotrola_playlists.png" width="260" alt="Playlists" /><br><sub><b>Playlists</b></sub></td>
     <td align="center"><img src="./screenshot/zerotrola_settings.png" width="260" alt="Settings" /><br><sub><b>Settings</b></sub></td>
     <td align="center"><img src="./screenshot/zerotrola_help.png" width="260" alt="Help" /><br><sub><b>Help</b></sub></td>
-    <td align="center"><img src="./screenshot/zerotrola_about.png" width="260" alt="About" /><br><sub><b>About</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="3"><img src="./screenshot/zerotrola_about.png" width="260" alt="About" /><br><sub><b>About</b></sub></td>
   </tr>
 </table>
 </div>
@@ -57,10 +60,20 @@ no-nonsense local player built to fix exactly that:
   to save battery; playback keeps going. Any key wakes the screen without skipping.
 - **Now Playing** — large cover art (embedded tag art, a folder image, or the
   Zerotrola logo as a fallback), track title, artist/album, elapsed/total time,
-  progress bar, volume and battery.
+  progress bar, volume, and repeat / shuffle / favorite indicators.
+- **Playlists** — build your own playlists as `.m3u` files: add a whole album or a
+  single song from the library, or the current track from Now Playing. Pick an
+  existing playlist or type a new name on the device.
+- **Favorites** — one key favorites the playing track into an auto-managed
+  **Favorites** playlist.
+- **Repeat & shuffle** — repeat off / all / one, and shuffle that keeps the current
+  track and reorders the rest.
+- **Surprise me** — plays a random track from anywhere in the library.
+- **On-screen feedback** — quick toasts confirm favorites and playlist additions.
 - **Tags & cover art** read straight from the files (FLAC Vorbis comments + PICTURE
   blocks; MP3 ID3v2 `TIT2`/`TPE1`/`TALB` + `APIC`).
-- **Home menu** with Music Library, Settings, Help and About.
+- **Home menu** with Music Library, Playlists, Surprise me, Settings, Help and About,
+  in a retro themed menu (orange title, icons, highlighted selection).
 - **Settings** — dark/light theme, screen-off timeout, screen brightness, and a
   built-in **folder browser** to pick the music library directory.
 - **Help screen** — a full on-device reference of every key.
@@ -78,6 +91,10 @@ The Cardputer Zero has no arrow keys, so directions are mapped to letter keys:
 | `W` / `E` | Previous / next track |
 | `A` | Mute |
 | `S` / `D` | Volume down / up |
+| `R` | Repeat: off / all / one |
+| `T` | Shuffle on / off |
+| `P` | Add song / album to a playlist |
+| `G` | Favorite the current track |
 | `Tab` | Toggle Now Playing |
 | `Backspace` | Screen on / off |
 | `ESC` (hold) | Quit |
@@ -128,7 +145,8 @@ REMOTE_USER=<user> REMOTE_HOST=<cardputer-ip> ./deploy.sh
 ```
 
 Configuration lives at `~/.config/zerotrola/zerotrola.conf` on the device; with no
-`music_dir` set it defaults to `~/Music`.
+`music_dir` set it defaults to `~/Music`. Playlists are stored as `.m3u` files under
+`~/.config/zerotrola/playlists/`.
 
 ## Architecture
 
@@ -137,8 +155,9 @@ Model–View–ViewModel on top of LVGL:
 - **Model** — folder library and the audio engine.
 - **ViewModel** (`BaseViewModel`) — owns playback and navigation state, exposes it
   as reactive LVGL subjects, and holds the actions the screens and key controller call.
-- **View** — one screen per page (Home, Library, Now Playing, Settings, Folder
-  Picker, Help, About), driven by a `ScreenManager`.
+- **View** — one screen per page (Home, Library, Now Playing, Playlists, Add to
+  Playlist, Text Entry, Settings, Folder Picker, Help, About), driven by a
+  `ScreenManager`.
 
 ```
 src/
