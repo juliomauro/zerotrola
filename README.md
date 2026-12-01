@@ -60,7 +60,13 @@ no-nonsense local player built to fix exactly that:
   to save battery; playback keeps going. Any key wakes the screen without skipping.
 - **Now Playing** — large cover art (embedded tag art, a folder image, or the
   Zerotrola logo as a fallback), track title, artist/album, elapsed/total time,
-  progress bar, volume, and repeat / shuffle / favorite indicators.
+  progress bar, and repeat / shuffle / favorite indicators.
+- **Up Next queue** — press `Enter` (or `8`) in the player to see the upcoming
+  tracks in play order (honoring shuffle); jump straight to any of them.
+- **Number-row shortcuts** — keys `4`–`8` map to prev / play / next / favorite /
+  Up Next, with a discreet strip in Now Playing lined up over the physical keys.
+- **Status bar** — a clock, Wi-Fi and battery, plus a now-playing indicator
+  (play/pause and volume) that stays visible on every screen.
 - **Playlists** — build your own playlists as `.m3u` files: add a whole album or a
   single song from the library, or the current track from Now Playing. Pick an
   existing playlist or type a new name on the device.
@@ -93,8 +99,11 @@ The Cardputer Zero has no arrow keys, so directions are mapped to letter keys:
 | `S` / `D` | Volume down / up |
 | `R` | Repeat: off / all / one |
 | `T` | Shuffle on / off |
+| `4` / `5` / `6` | Previous / play / next (number-row shortcuts) |
+| `7` / `8` | Favorite / open the Up Next queue |
 | `P` | Add song / album to a playlist |
 | `G` | Favorite the current track |
+| `Enter` (player) | Open the Up Next queue |
 | `Tab` | Toggle Now Playing |
 | `Backspace` | Screen on / off |
 | `ESC` (hold) | Quit |
@@ -155,8 +164,8 @@ Model–View–ViewModel on top of LVGL:
 - **Model** — folder library and the audio engine.
 - **ViewModel** (`BaseViewModel`) — owns playback and navigation state, exposes it
   as reactive LVGL subjects, and holds the actions the screens and key controller call.
-- **View** — one screen per page (Home, Library, Now Playing, Playlists, Add to
-  Playlist, Text Entry, Settings, Folder Picker, Help, About), driven by a
+- **View** — one screen per page (Home, Library, Now Playing, Up Next, Playlists,
+  Add to Playlist, Text Entry, Settings, Folder Picker, Help, About), driven by a
   `ScreenManager`.
 
 ```
