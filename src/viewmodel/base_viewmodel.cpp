@@ -1,0 +1,769 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Julio Mauro
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "base_viewmodel.h"
+
+#include "backlight.h"
+#include "metadata.h"
+#include "stb_image.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <utility>
+
+namespace fs = std::filesystem;
+
+namespace viewmodel {
+namespace {
+
+constexpr int kVolumeStep = 5;
+
+struct HomeEntry {
+    const char* label;
+    model::AppPage page;
+};
+constexpr HomeEntry kHomeEntries[] = {
+    {"Music Library", model::AppPage::Library},
+    {"Settings", model::AppPage::Settings},
+    {"Help", model::AppPage::Help},
+    {"About", model::AppPage::About},
+};
+constexpr int kHomeCount = static_cast<int>(sizeof(kHomeEntries) / sizeof(kHomeEntries[0]));
+
+constexpr int kScreenOffOptions[] = {0, 10, 20, 30, 60};
+constexpr int kScreenOffCount = 5;
+
+int page_to_int(model::AppPage page) {
+    return static_cast<int>(page);
+}
+
+std::string default_music_root() {
+    if (const char* override_dir = std::getenv("ZEROTROLA_MUSIC_DIR")) {
+        if (override_dir[0] != '\0') {
+            return override_dir;
+        }
+    }
+    if (const char* home = std::getenv("HOME")) {
+        if (home[0] != '\0') {
+            return (fs::path(home) / "Music").string();
+        }
+    }
+    return ".";
+}
+
+std::vector<uint8_t> read_file(const std::string& path) {
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    if (!file) {
+        return {};
+    }
+    const std::streamoff size = file.tellg();
+    if (size <= 0 || size > 32 * 1024 * 1024) {
+        return {};
+    }
+    std::vector<uint8_t> data(static_cast<std::size_t>(size));
+    file.seekg(0);
+    file.read(reinterpret_cast<char*>(data.data()), size);
+    if (file.gcount() != size) {
+        return {};
+    }
+    return data;
+}
+
+bool decode_image(const uint8_t* data, std::size_t len, int target,
+                  std::vector<uint8_t>& out, lv_image_dsc_t& dsc) {
+    if (data == nullptr || len == 0) {
+        return false;
+    }
+    int w = 0;
+    int h = 0;
+    int channels = 0;
+    stbi_uc* pixels = stbi_load_from_memory(data, static_cast<int>(len), &w, &h, &channels, 3);
+    if (pixels == nullptr || w <= 0 || h <= 0) {
+        if (pixels != nullptr) {
+            stbi_image_free(pixels);
+        }
+        return false;
+    }
+    int ow = w;
+    int oh = h;
+    if (w > target || h > target) {
+        if (w >= h) {
+            ow = target;
+            oh = h * target / w;
+        } else {
+            oh = target;
+            ow = w * target / h;
+        }
+    }
+    if (ow < 1) {
+        ow = 1;
+    }
+    if (oh < 1) {
+        oh = 1;
+    }
+    out.resize(static_cast<std::size_t>(ow) * oh * 3);
+    for (int y = 0; y < oh; ++y) {
+        const int sy = y * h / oh;
+        for (int x = 0; x < ow; ++x) {
+            const int sx = x * w / ow;
+            const stbi_uc* src = pixels + (static_cast<std::size_t>(sy) * w + sx) * 3;
+            uint8_t* dst = out.data() + (static_cast<std::size_t>(y) * ow + x) * 3;
+            dst[0] = src[2];  // B
+            dst[1] = src[1];  // G
+            dst[2] = src[0];  // R
+        }
+    }
+    stbi_image_free(pixels);
+    dsc = {};
+    dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    dsc.header.cf = LV_COLOR_FORMAT_RGB888;
+    dsc.header.w = static_cast<uint32_t>(ow);
+    dsc.header.h = static_cast<uint32_t>(oh);
+    dsc.header.stride = static_cast<uint32_t>(ow * 3);
+    dsc.data = out.data();
+    dsc.data_size = static_cast<uint32_t>(out.size());
+    return true;
+}
+
+}  // namespace
+
+BaseViewModel::BaseViewModel()
+    : library_(default_music_root()),
+      title_subject_(model_.app_title()),
+      dark_mode_subject_(model_.dark_mode()),
+      current_page_subject_(page_to_int(model_.current_page())),
+      quit_requested_subject_(false),
+      now_playing_subject_("Nothing playing"),
+      artist_subject_(""),
+      album_subject_(""),
+      cover_version_subject_(0),
+      position_subject_(0),
+      duration_subject_(0),
+      playing_subject_(false),
+      volume_subject_(volume_pct_),
+      muted_subject_(false),
+      screen_off_subject_(false),
+      list_version_subject_(0),
+      selected_subject_(0),
+      home_selected_subject_(0),
+      settings_selected_subject_(0),
+      settings_version_subject_(0),
+      picker_selected_subject_(0),
+      picker_version_subject_(0) {
+    last_activity_tick_ = lv_tick_get();
+    open_dir(library_.root(), 0);
+}
+
+BaseViewModel::~BaseViewModel() = default;
+
+// --- Subjects ---
+lv_subject_t* BaseViewModel::title_subject() { return title_subject_.native(); }
+lv_subject_t* BaseViewModel::dark_mode_subject() { return dark_mode_subject_.native(); }
+lv_subject_t* BaseViewModel::current_page_subject() { return current_page_subject_.native(); }
+lv_subject_t* BaseViewModel::quit_requested_subject() { return quit_requested_subject_.native(); }
+lv_subject_t* BaseViewModel::now_playing_subject() { return now_playing_subject_.native(); }
+lv_subject_t* BaseViewModel::artist_subject() { return artist_subject_.native(); }
+lv_subject_t* BaseViewModel::album_subject() { return album_subject_.native(); }
+lv_subject_t* BaseViewModel::cover_version_subject() { return cover_version_subject_.native(); }
+lv_subject_t* BaseViewModel::position_subject() { return position_subject_.native(); }
+lv_subject_t* BaseViewModel::duration_subject() { return duration_subject_.native(); }
+lv_subject_t* BaseViewModel::playing_subject() { return playing_subject_.native(); }
+lv_subject_t* BaseViewModel::volume_subject() { return volume_subject_.native(); }
+lv_subject_t* BaseViewModel::muted_subject() { return muted_subject_.native(); }
+lv_subject_t* BaseViewModel::screen_off_subject() { return screen_off_subject_.native(); }
+lv_subject_t* BaseViewModel::list_version_subject() { return list_version_subject_.native(); }
+lv_subject_t* BaseViewModel::selected_subject() { return selected_subject_.native(); }
+lv_subject_t* BaseViewModel::home_selected_subject() { return home_selected_subject_.native(); }
+lv_subject_t* BaseViewModel::settings_selected_subject() { return settings_selected_subject_.native(); }
+lv_subject_t* BaseViewModel::settings_version_subject() { return settings_version_subject_.native(); }
+lv_subject_t* BaseViewModel::picker_selected_subject() { return picker_selected_subject_.native(); }
+lv_subject_t* BaseViewModel::picker_version_subject() { return picker_version_subject_.native(); }
+
+// --- Theme / page ---
+bool BaseViewModel::is_dark_mode() const { return model_.dark_mode(); }
+
+void BaseViewModel::set_dark_mode(bool enabled) {
+    model_.set_dark_mode(enabled);
+    dark_mode_subject_.set(model_.dark_mode());
+}
+
+void BaseViewModel::toggle_dark_mode() {
+    model_.toggle_dark_mode();
+    dark_mode_subject_.set(model_.dark_mode());
+}
+
+model::AppPage BaseViewModel::current_page() const { return model_.current_page(); }
+
+void BaseViewModel::show_library_page() {
+    model_.set_current_page(model::AppPage::Library);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+void BaseViewModel::show_now_playing_page() {
+    if (model_.current_page() != model::AppPage::NowPlaying) {
+        return_page_ = model_.current_page();
+    }
+    model_.set_current_page(model::AppPage::NowPlaying);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+void BaseViewModel::show_home_page() {
+    model_.set_current_page(model::AppPage::Home);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+void BaseViewModel::show_settings_page() {
+    model_.set_current_page(model::AppPage::Settings);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+void BaseViewModel::show_about_page() {
+    model_.set_current_page(model::AppPage::About);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+void BaseViewModel::show_help_page() {
+    model_.set_current_page(model::AppPage::Help);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+void BaseViewModel::toggle_now_playing() {
+    if (model_.current_page() == model::AppPage::NowPlaying) {
+        model_.set_current_page(return_page_);
+        current_page_subject_.set(page_to_int(model_.current_page()));
+    } else {
+        show_now_playing_page();
+    }
+}
+
+int BaseViewModel::home_count() const {
+    return kHomeCount;
+}
+
+const char* BaseViewModel::home_label(int index) const {
+    if (index < 0 || index >= kHomeCount) {
+        return "";
+    }
+    return kHomeEntries[index].label;
+}
+
+void BaseViewModel::home_move(int delta) {
+    home_selected_ = std::clamp(home_selected_ + delta, 0, kHomeCount - 1);
+    home_selected_subject_.set(home_selected_);
+}
+
+void BaseViewModel::home_activate() {
+    if (home_selected_ < 0 || home_selected_ >= kHomeCount) {
+        return;
+    }
+    const model::AppPage page = kHomeEntries[home_selected_].page;
+    if (page == model::AppPage::Library) {
+        open_dir(library_.root(), 0);
+        show_library_page();
+    } else if (page == model::AppPage::Settings) {
+        show_settings_page();
+    } else if (page == model::AppPage::Help) {
+        show_help_page();
+    } else if (page == model::AppPage::About) {
+        show_about_page();
+    }
+}
+
+void BaseViewModel::request_quit() { quit_requested_subject_.set(true); }
+
+void BaseViewModel::set_music_root(const std::string& path) {
+    if (path.empty()) {
+        return;
+    }
+    configured_music_dir_ = path;
+    library_ = model::Library(path);
+    open_dir(library_.root(), 0);
+}
+
+void BaseViewModel::set_screen_off_seconds(int seconds) {
+    screen_off_seconds_ = seconds < 0 ? 0 : seconds;
+}
+
+void BaseViewModel::set_brightness(int level) {
+    if (level < 1) {
+        level = 1;
+    }
+    if (level > 100) {
+        level = 100;
+    }
+    brightness_ = level;
+    platform::set_on_brightness(brightness_);
+}
+
+int BaseViewModel::screen_off_seconds() const { return screen_off_seconds_; }
+int BaseViewModel::brightness() const { return brightness_; }
+const std::string& BaseViewModel::music_root() const { return library_.root(); }
+const std::string& BaseViewModel::configured_music_dir() const { return configured_music_dir_; }
+
+int BaseViewModel::settings_count() const { return 4; }
+
+std::string BaseViewModel::settings_text(int index) const {
+    switch (index) {
+        case 0:
+            return std::string("Theme: ") + (model_.dark_mode() ? "Dark" : "Light");
+        case 1:
+            return std::string("Screen off: ") +
+                   (screen_off_seconds_ == 0 ? "Never" : std::to_string(screen_off_seconds_) + "s");
+        case 2:
+            return std::string("Brightness: ") + std::to_string(brightness_) + "%";
+        case 3: {
+            std::string dir = library_.root();
+            const auto slash = dir.find_last_of('/');
+            if (slash != std::string::npos && slash + 1 < dir.size()) {
+                dir = dir.substr(slash + 1);
+            }
+            return std::string("Folder: ") + dir;
+        }
+        default:
+            return "";
+    }
+}
+
+void BaseViewModel::settings_move(int delta) {
+    settings_selected_ = std::clamp(settings_selected_ + delta, 0, settings_count() - 1);
+    settings_selected_subject_.set(settings_selected_);
+}
+
+void BaseViewModel::settings_adjust(int delta) {
+    switch (settings_selected_) {
+        case 0:
+            toggle_dark_mode();
+            break;
+        case 1: {
+            int idx = 0;
+            for (int i = 0; i < kScreenOffCount; ++i) {
+                if (kScreenOffOptions[i] == screen_off_seconds_) {
+                    idx = i;
+                    break;
+                }
+            }
+            idx = std::clamp(idx + (delta > 0 ? 1 : -1), 0, kScreenOffCount - 1);
+            screen_off_seconds_ = kScreenOffOptions[idx];
+            break;
+        }
+        case 2:
+            set_brightness(brightness_ + (delta > 0 ? 10 : -10));
+            break;
+        default:
+            return;  // folder row is not adjusted with left/right; Enter opens the picker
+    }
+    settings_version_subject_.set(settings_version_subject_.value() + 1);
+}
+
+void BaseViewModel::settings_activate() {
+    if (settings_selected_ == 3) {
+        open_folder_picker();
+    } else {
+        settings_adjust(1);
+    }
+}
+
+// --- Folder picker ---
+void BaseViewModel::refresh_picker(const std::string& dir, int select_index) {
+    picker_dir_ = dir;
+    picker_dirs_.clear();
+
+    std::error_code ec;
+    std::vector<std::string> names;
+    for (fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end;
+         it != end; it.increment(ec)) {
+        if (ec) {
+            break;
+        }
+        std::error_code is_dir_ec;
+        if (!it->is_directory(is_dir_ec) || is_dir_ec) {
+            continue;
+        }
+        const std::string name = it->path().filename().string();
+        if (!name.empty() && name.front() == '.') {
+            continue;  // skip hidden folders
+        }
+        names.push_back(name);
+    }
+    std::sort(names.begin(), names.end(), model::Library::natural_less);
+    for (const auto& name : names) {
+        picker_dirs_.push_back((fs::path(dir) / name).string());
+    }
+
+    const int count = picker_count();
+    picker_selected_ = count == 0 ? 0 : std::clamp(select_index, 0, count - 1);
+    picker_selected_subject_.set(picker_selected_);
+    picker_version_subject_.set(picker_version_subject_.value() + 1);
+}
+
+void BaseViewModel::open_folder_picker() {
+    refresh_picker(library_.root(), 0);
+    model_.set_current_page(model::AppPage::FolderPicker);
+    current_page_subject_.set(page_to_int(model_.current_page()));
+}
+
+const std::string& BaseViewModel::picker_dir() const { return picker_dir_; }
+
+// Row layout: [0] confirm, [1] parent ("..") when one exists, then sub-folders.
+int BaseViewModel::picker_count() const {
+    const bool has_parent = fs::path(picker_dir_).has_parent_path() &&
+                            fs::path(picker_dir_).parent_path() != picker_dir_;
+    return 1 + (has_parent ? 1 : 0) + static_cast<int>(picker_dirs_.size());
+}
+
+std::string BaseViewModel::picker_entry_text(int index) const {
+    if (index == 0) {
+        return std::string(LV_SYMBOL_OK) + " Use this folder";
+    }
+    const bool has_parent = fs::path(picker_dir_).has_parent_path() &&
+                            fs::path(picker_dir_).parent_path() != picker_dir_;
+    int subdir_base = 1;
+    if (has_parent) {
+        if (index == 1) {
+            return std::string(LV_SYMBOL_UP) + " ..";
+        }
+        subdir_base = 2;
+    }
+    const int dir_index = index - subdir_base;
+    if (dir_index < 0 || dir_index >= static_cast<int>(picker_dirs_.size())) {
+        return "";
+    }
+    return std::string(LV_SYMBOL_DIRECTORY) + " " +
+           fs::path(picker_dirs_[dir_index]).filename().string();
+}
+
+void BaseViewModel::picker_move(int delta) {
+    const int count = picker_count();
+    if (count == 0) {
+        return;
+    }
+    picker_selected_ = std::clamp(picker_selected_ + delta, 0, count - 1);
+    picker_selected_subject_.set(picker_selected_);
+}
+
+void BaseViewModel::picker_activate() {
+    if (picker_selected_ == 0) {
+        // Confirm: adopt this folder as the library root and persist it.
+        set_music_root(picker_dir_);
+        settings_version_subject_.set(settings_version_subject_.value() + 1);
+        show_settings_page();
+        return;
+    }
+    const bool has_parent = fs::path(picker_dir_).has_parent_path() &&
+                            fs::path(picker_dir_).parent_path() != picker_dir_;
+    int subdir_base = 1;
+    if (has_parent) {
+        if (picker_selected_ == 1) {
+            refresh_picker(fs::path(picker_dir_).parent_path().string(), 0);
+            return;
+        }
+        subdir_base = 2;
+    }
+    const int dir_index = picker_selected_ - subdir_base;
+    if (dir_index >= 0 && dir_index < static_cast<int>(picker_dirs_.size())) {
+        refresh_picker(picker_dirs_[dir_index], 0);
+    }
+}
+
+void BaseViewModel::picker_cancel() { show_settings_page(); }
+
+// --- Library / navigation ---
+const std::vector<model::Entry>& BaseViewModel::entries() const { return entries_; }
+
+int BaseViewModel::selected_index() const { return selected_; }
+
+void BaseViewModel::refresh_entries() {
+    entries_ = library_.list(current_dir_);
+    queue_.clear();
+    queue_names_.clear();
+    for (const auto& entry : entries_) {
+        if (!entry.is_dir) {
+            queue_.push_back(entry.path);
+            queue_names_.push_back(entry.name);
+        }
+    }
+}
+
+void BaseViewModel::open_dir(const std::string& dir, int select_index) {
+    current_dir_ = dir;
+    refresh_entries();
+
+    const int count = static_cast<int>(entries_.size());
+    selected_ = count == 0 ? 0 : std::clamp(select_index, 0, count - 1);
+    selected_subject_.set(selected_);
+
+    // Title bar shows the folder name, or the app name at the library root.
+    if (current_dir_ == library_.root()) {
+        title_subject_.set(model_.app_title());
+    } else {
+        const std::string name = fs::path(current_dir_).filename().string();
+        title_subject_.set(name.empty() ? model_.app_title() : name.c_str());
+    }
+
+    list_version_subject_.set(list_version_subject_.value() + 1);
+}
+
+void BaseViewModel::move_selection(int delta) {
+    const int count = static_cast<int>(entries_.size());
+    if (count == 0) {
+        return;
+    }
+    selected_ = std::clamp(selected_ + delta, 0, count - 1);
+    selected_subject_.set(selected_);
+}
+
+void BaseViewModel::activate_selection() {
+    if (entries_.empty() || selected_ < 0 || selected_ >= static_cast<int>(entries_.size())) {
+        return;
+    }
+    const auto& entry = entries_[selected_];
+    if (entry.is_dir) {
+        open_dir(entry.path, 0);
+        return;
+    }
+    const int num_dirs = static_cast<int>(entries_.size() - queue_.size());
+    const int queue_index = selected_ - num_dirs;
+    play_queue_index(queue_index);
+    show_now_playing_page();
+}
+
+void BaseViewModel::go_up() {
+    if (current_dir_ == library_.root()) {
+        show_home_page();  // at the top of the library, ESC/back returns to the home menu
+        return;
+    }
+    const fs::path parent = fs::path(current_dir_).parent_path();
+    if (parent.empty()) {
+        show_home_page();
+        return;
+    }
+    open_dir(parent.string(), 0);
+}
+
+// --- Playback ---
+void BaseViewModel::play_queue_index(int index) {
+    if (index < 0 || index >= static_cast<int>(queue_.size())) {
+        return;
+    }
+    queue_index_ = index;
+    if (!engine_.load(queue_[index])) {
+        now_playing_subject_.set("Cannot open track");
+        playing_subject_.set(false);
+        return;
+    }
+    apply_volume();
+    engine_.play();
+
+    load_tags_and_cover(queue_[index], queue_names_[index]);
+    position_subject_.set(0);
+    duration_subject_.set(static_cast<int>(engine_.duration_seconds()));
+    playing_subject_.set(true);
+}
+
+void BaseViewModel::toggle_play() {
+    if (!engine_.has_track()) {
+        if (!queue_.empty()) {
+            play_queue_index(queue_index_ < 0 ? 0 : queue_index_);
+        }
+        return;
+    }
+    engine_.toggle();
+    playing_subject_.set(engine_.is_playing());
+}
+
+void BaseViewModel::next_track() {
+    if (queue_.empty()) {
+        return;
+    }
+    const int next = queue_index_ + 1;
+    if (next < static_cast<int>(queue_.size())) {
+        play_queue_index(next);
+    } else {
+        engine_.stop();
+        playing_subject_.set(false);
+    }
+}
+
+void BaseViewModel::prev_track() {
+    if (queue_.empty()) {
+        return;
+    }
+    // Within the first 3 seconds go to the previous track, otherwise restart.
+    if (engine_.position_seconds() > 3.0 || queue_index_ <= 0) {
+        engine_.seek_seconds(0);
+        position_subject_.set(0);
+        return;
+    }
+    play_queue_index(queue_index_ - 1);
+}
+
+void BaseViewModel::seek_relative(int seconds) {
+    if (!engine_.has_track()) {
+        return;
+    }
+    double target = engine_.position_seconds() + seconds;
+    if (target < 0.0) {
+        target = 0.0;
+    }
+    engine_.seek_seconds(target);
+    position_subject_.set(static_cast<int>(target));
+}
+
+void BaseViewModel::apply_volume() {
+    const int effective = muted_subject_.value() ? 0 : volume_pct_;
+    engine_.set_volume(static_cast<float>(effective) / 100.0F);
+}
+
+void BaseViewModel::volume_up() {
+    muted_subject_.set(false);
+    volume_pct_ = std::min(100, volume_pct_ + kVolumeStep);
+    volume_subject_.set(volume_pct_);
+    apply_volume();
+}
+
+void BaseViewModel::volume_down() {
+    muted_subject_.set(false);
+    volume_pct_ = std::max(0, volume_pct_ - kVolumeStep);
+    volume_subject_.set(volume_pct_);
+    apply_volume();
+}
+
+void BaseViewModel::toggle_mute() {
+    muted_subject_.set(!muted_subject_.value());
+    apply_volume();
+}
+
+const lv_image_dsc_t* BaseViewModel::cover_image() const {
+    return has_cover_ ? &cover_dsc_ : nullptr;
+}
+
+void BaseViewModel::load_tags_and_cover(const std::string& path, const std::string& name) {
+    const model::TrackTags tags = model::read_tags(path);
+
+    // Display title: the tag's title, or the filename without its extension.
+    std::string title = tags.title;
+    if (title.empty()) {
+        title = name;
+        const auto dot = title.find_last_of('.');
+        if (dot != std::string::npos) {
+            title = title.substr(0, dot);
+        }
+    }
+    now_playing_subject_.set(title.c_str());
+    artist_subject_.set(tags.artist.c_str());
+    album_subject_.set(tags.album.c_str());
+
+    // Cover art, in order of preference: embedded art, then a folder image next
+    // to the track, then the Zerotrola logo. Falls back to a placeholder icon
+    // (has_cover_ stays false) only if even the logo cannot be loaded.
+    has_cover_ = false;
+    cover_pixels_.clear();
+
+    bool ok = !tags.cover.empty() && decode_cover(tags.cover.data(), tags.cover.size());
+
+    if (!ok) {
+        const fs::path dir = fs::path(path).parent_path();
+        for (const char* file_name :
+             {"folder.jpg", "cover.jpg", "folder.png", "cover.png", "Folder.jpg", "Cover.jpg"}) {
+            const std::vector<uint8_t> bytes = read_file((dir / file_name).string());
+            if (!bytes.empty() && decode_cover(bytes.data(), bytes.size())) {
+                ok = true;
+                break;
+            }
+        }
+    }
+
+    if (!ok && !logo_cover_path_.empty()) {
+        const std::vector<uint8_t> bytes = read_file(logo_cover_path_);
+        if (!bytes.empty()) {
+            decode_cover(bytes.data(), bytes.size());
+        }
+    }
+
+    cover_version_subject_.set(cover_version_subject_.value() + 1);
+}
+
+void BaseViewModel::set_logo_cover_path(std::string path) {
+    logo_cover_path_ = std::move(path);
+}
+
+bool BaseViewModel::decode_cover(const uint8_t* data, std::size_t len) {
+    if (decode_image(data, len, 118, cover_pixels_, cover_dsc_)) {
+        has_cover_ = true;
+        return true;
+    }
+    return false;
+}
+
+const lv_image_dsc_t* BaseViewModel::logo_image() {
+    if (!logo_loaded_) {
+        logo_loaded_ = true;
+        if (!logo_cover_path_.empty()) {
+            const std::vector<uint8_t> bytes = read_file(logo_cover_path_);
+            if (!bytes.empty()) {
+                logo_ok_ = decode_image(bytes.data(), bytes.size(), 86, logo_pixels_, logo_dsc_);
+            }
+        }
+    }
+    return logo_ok_ ? &logo_dsc_ : nullptr;
+}
+
+// --- Screen power ---
+void BaseViewModel::set_screen_off(bool off) {
+    if (screen_off_subject_.value() == off) {
+        return;
+    }
+    screen_off_subject_.set(off);
+    platform::set_screen_on(!off);
+}
+
+bool BaseViewModel::is_screen_off() const {
+    return screen_off_subject_.value();
+}
+
+void BaseViewModel::toggle_screen() {
+    set_screen_off(!screen_off_subject_.value());
+}
+
+void BaseViewModel::note_activity() {
+    last_activity_tick_ = lv_tick_get();
+    if (screen_off_subject_.value()) {
+        set_screen_off(false);
+    }
+}
+
+void BaseViewModel::tick() {
+    if (engine_.has_track()) {
+        position_subject_.set(static_cast<int>(engine_.position_seconds()));
+        if (duration_subject_.value() <= 0) {
+            const int duration = static_cast<int>(engine_.duration_seconds());
+            if (duration > 0) {
+                duration_subject_.set(duration);
+            }
+        }
+        const bool playing = engine_.is_playing();
+        if (playing_subject_.value() != playing) {
+            playing_subject_.set(playing);
+        }
+        if (engine_.finished()) {
+            next_track();
+        }
+    }
+
+    const bool playing = playing_subject_.value();
+    if (playing && screen_off_seconds_ > 0 && !screen_off_subject_.value() &&
+        lv_tick_elaps(last_activity_tick_) > static_cast<uint32_t>(screen_off_seconds_) * 1000u) {
+        set_screen_off(true);
+    }
+}
+
+std::string BaseViewModel::resolve_root() const {
+    return default_music_root();
+}
+
+} // namespace viewmodel
