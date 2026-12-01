@@ -218,6 +218,7 @@ void BaseViewModel::show_now_playing_page() {
 }
 
 void BaseViewModel::show_home_page() {
+    title_subject_.set(model_.app_title());  // clear any leftover folder name in the title bar
     model_.set_current_page(model::AppPage::Home);
     current_page_subject_.set(page_to_int(model_.current_page()));
 }
