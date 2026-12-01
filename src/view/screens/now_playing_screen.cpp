@@ -67,8 +67,8 @@ void NowPlayingScreen::build_content(lv_obj_t* content) {
     lv_obj_set_style_clip_corner(art_box_, true, 0);
     lv_obj_set_style_bg_opa(art_box_, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(art_box_, colors.button, 0);
-    lv_obj_set_style_border_width(art_box_, 1, 0);
-    lv_obj_set_style_border_color(art_box_, colors.border, 0);
+    lv_obj_set_style_border_width(art_box_, 2, 0);
+    lv_obj_set_style_border_color(art_box_, colors.highlight, 0);
     lv_obj_clear_flag(art_box_, LV_OBJ_FLAG_SCROLLABLE);
 
     placeholder_ = lv_label_create(art_box_);
@@ -98,7 +98,7 @@ void NowPlayingScreen::build_content(lv_obj_t* content) {
     lv_obj_set_width(title_label_, LV_PCT(100));
     const lv_font_t* title_font = assets().load_standard_font(18);
     lv_obj_set_style_text_font(title_label_, title_font ? title_font : &lv_font_montserrat_18, 0);
-    lv_obj_set_style_text_color(title_label_, colors.text, 0);
+    lv_obj_set_style_text_color(title_label_, colors.highlight, 0);
 
     meta_label_ = lv_label_create(col);
     lv_label_set_long_mode(meta_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
@@ -106,13 +106,15 @@ void NowPlayingScreen::build_content(lv_obj_t* content) {
     const lv_font_t* small_font = assets().load_standard_font(13, app::StandardFontWeight::Regular);
     lv_obj_set_style_text_font(meta_label_, small_font ? small_font : &lv_font_montserrat_12, 0);
     lv_obj_set_height(meta_label_, lv_font_get_line_height(small_font ? small_font : &lv_font_montserrat_12));
-    lv_obj_set_style_text_color(meta_label_, colors.text_secondary, 0);
+    lv_obj_set_style_text_color(meta_label_, colors.primary, 0);
 
     bar_ = lv_bar_create(col);
     lv_obj_set_size(bar_, LV_PCT(100), 6);
     lv_bar_set_range(bar_, 0, 1);
     lv_bar_set_value(bar_, 0, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(bar_, colors.border, LV_PART_MAIN);
+    // Bicolor bar: remaining time orange, elapsed teal.
+    lv_obj_set_style_bg_color(bar_, colors.accent, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(bar_, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_bg_color(bar_, colors.primary, LV_PART_INDICATOR);
 
     // Time and playback state share one row, so the status never collides with
@@ -157,14 +159,23 @@ void NowPlayingScreen::build_content(lv_obj_t* content) {
     lv_obj_set_height(hint_bar, 18);
     lv_obj_clear_flag(hint_bar, LV_OBJ_FLAG_SCROLLABLE);
     const lv_font_t* hint_font = small_font ? small_font : &lv_font_montserrat_12;
-    constexpr int kCell = 22;  // fixed cell so the glyph centers on the key column
+    constexpr int kCell = 32;  // fixed cell so "[icon]" centers on the key column
+    char prim_hex[8];
+    char acc_hex[8];
+    std::snprintf(prim_hex, sizeof(prim_hex), "%06X",
+                  lv_color_to_int(colors.primary) & 0xFFFFFFu);
+    std::snprintf(acc_hex, sizeof(acc_hex), "%06X",
+                  lv_color_to_int(colors.accent) & 0xFFFFFFu);
     for (const auto& h : kHints) {
+        // Bracketed button: teal brackets, orange glyph.
+        const std::string txt = std::string("#") + prim_hex + " [#" + "#" + acc_hex + " " +
+                                h.glyph + "#" + "#" + prim_hex + " ]#";
         auto* icon = lv_label_create(hint_bar);
-        lv_label_set_text(icon, h.glyph);
+        lv_label_set_recolor(icon, true);
+        lv_label_set_text(icon, txt.c_str());
         lv_obj_set_width(icon, kCell);
         lv_obj_set_style_text_align(icon, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_font(icon, hint_font, 0);
-        lv_obj_set_style_text_color(icon, colors.accent, 0);
         // The cell's center lands on the key column center.
         lv_obj_align(icon, LV_ALIGN_LEFT_MID, h.center_x - kCell / 2, 0);
     }

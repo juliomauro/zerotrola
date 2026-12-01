@@ -252,8 +252,18 @@ void BaseViewModel::show_library_page() {
 }
 
 void BaseViewModel::show_now_playing_page() {
-    if (model_.current_page() != model::AppPage::NowPlaying) {
-        return_page_ = model_.current_page();
+    // Only a menu page is a valid "back" target. Never record a player sub-view
+    // (Queue) or the player/entry flows, or Tab/ESC would trap the user bouncing
+    // between Now Playing and that sub-view instead of reaching the library.
+    switch (model_.current_page()) {
+        case model::AppPage::NowPlaying:
+        case model::AppPage::Queue:
+        case model::AppPage::AddToPlaylist:
+        case model::AppPage::TextEntry:
+            break;
+        default:
+            return_page_ = model_.current_page();
+            break;
     }
     model_.set_current_page(model::AppPage::NowPlaying);
     current_page_subject_.set(page_to_int(model_.current_page()));

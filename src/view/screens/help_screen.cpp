@@ -29,7 +29,6 @@ constexpr HelpItem kItems[] = {
     {"W / E", "Previous / next track"},
     {"A", "Mute"},
     {"S / D", "Volume down / up"},
-    {"Z / C", "Seek -/+ 10s (player)"},
     {"R", "Repeat: off / all / one"},
     {"T", "Shuffle on / off"},
     {nullptr, "Shortcut keys 4-8 (under the screen)"},

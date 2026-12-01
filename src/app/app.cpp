@@ -225,10 +225,8 @@ private:
             case model::AppPage::NowPlaying:
                 if (k == 'p') { view_model_.add_current_track(); return true; }
                 if (k == 'g') { view_model_.toggle_favorite(); return true; }
-                if (enter) { view_model_.open_queue(); return true; }
-                if (left) { view_model_.seek_relative(-10); return true; }
-                if (right) { view_model_.seek_relative(10); return true; }
-                if (esc) { view_model_.toggle_now_playing(); return true; }
+                if (enter || right) { view_model_.open_queue(); return true; }
+                if (left || esc) { view_model_.toggle_now_playing(); return true; }
                 break;
             case model::AppPage::Queue:
                 if (up) { view_model_.queue_move(-1); return true; }

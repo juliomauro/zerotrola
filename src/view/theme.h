@@ -30,6 +30,7 @@ struct ThemePalette {
     lv_color_t warning;
     lv_color_t error;
     lv_color_t accent;
+    lv_color_t highlight;
 };
 
 ThemePalette palette(bool dark_mode);

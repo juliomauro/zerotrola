@@ -27,6 +27,7 @@ ThemePalette palette(bool dark_mode) {
             lv_color_hex(color::dark::kWarning),
             lv_color_hex(color::dark::kError),
             lv_color_hex(color::dark::kAccent),
+            lv_color_hex(color::dark::kHighlight),
         };
     }
 
@@ -45,6 +46,7 @@ ThemePalette palette(bool dark_mode) {
         lv_color_hex(color::light::kWarning),
         lv_color_hex(color::light::kError),
         lv_color_hex(color::light::kAccent),
+        lv_color_hex(color::light::kHighlight),
     };
 }
 
