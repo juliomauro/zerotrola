@@ -19,6 +19,7 @@
 
 #include "lvgl.h"
 
+#include <random>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,8 @@ public:
     lv_subject_t* volume_subject();         // int 0..100
     lv_subject_t* muted_subject();          // bool
     lv_subject_t* screen_off_subject();     // bool
+    lv_subject_t* repeat_subject();         // int: 0 off, 1 all, 2 one
+    lv_subject_t* shuffle_subject();        // bool
     lv_subject_t* list_version_subject();   // int: bumps when the entry list changes
     lv_subject_t* selected_subject();       // int: highlighted row index
     lv_subject_t* home_selected_subject();      // int: highlighted home-menu index
@@ -118,6 +121,13 @@ public:
     void volume_down();
     void toggle_mute();
 
+    // --- Playback modes ---
+    void cycle_repeat();        // off -> all -> one -> off
+    void toggle_shuffle();      // randomize the current folder's play order
+    int repeat_mode() const;    // 0 off, 1 all, 2 one
+    bool shuffle() const;
+    void play_surprise();       // play a random track from anywhere in the library
+
     // Cover art of the current track (embedded, folder image, or logo fallback),
     // or nullptr if nothing could be loaded.
     const lv_image_dsc_t* cover_image() const;
@@ -139,6 +149,7 @@ public:
 private:
     void open_dir(const std::string& dir, int select_index);
     void refresh_entries();
+    void rebuild_play_order();  // sync play_order_/order_pos_ to queue_ and shuffle_
     void refresh_picker(const std::string& dir, int select_index);
     void play_queue_index(int index);
     void load_tags_and_cover(const std::string& path, const std::string& name);
@@ -157,6 +168,11 @@ private:
     std::vector<std::string> queue_names_;  // matching display names
     int queue_index_ = -1;
     int selected_ = 0;
+    std::vector<int> play_order_;           // traversal order into queue_ (identity, or shuffled)
+    int order_pos_ = 0;                     // position of queue_index_ within play_order_
+    int repeat_mode_ = 0;                   // 0 off, 1 all, 2 one
+    bool shuffle_ = false;
+    std::mt19937 rng_{std::random_device{}()};
 
     int volume_pct_ = 70;
     int volume_before_mute_ = 70;
@@ -196,6 +212,8 @@ private:
     reactive::IntSubject volume_subject_;
     reactive::BoolSubject muted_subject_;
     reactive::BoolSubject screen_off_subject_;
+    reactive::IntSubject repeat_subject_;
+    reactive::BoolSubject shuffle_subject_;
     reactive::IntSubject list_version_subject_;
     reactive::IntSubject selected_subject_;
     reactive::IntSubject home_selected_subject_;

@@ -127,6 +127,8 @@ void NowPlayingScreen::build_content(lv_obj_t* content) {
     lv_subject_add_observer_obj(view_model().playing_subject(), state_cb, title_label_, this);
     lv_subject_add_observer_obj(view_model().volume_subject(), state_cb, title_label_, this);
     lv_subject_add_observer_obj(view_model().muted_subject(), state_cb, title_label_, this);
+    lv_subject_add_observer_obj(view_model().repeat_subject(), state_cb, title_label_, this);
+    lv_subject_add_observer_obj(view_model().shuffle_subject(), state_cb, title_label_, this);
     lv_subject_add_observer_obj(view_model().artist_subject(), meta_cb, title_label_, this);
     lv_subject_add_observer_obj(view_model().album_subject(), meta_cb, title_label_, this);
     lv_subject_add_observer_obj(view_model().cover_version_subject(), cover_cb, title_label_, this);
@@ -157,6 +159,18 @@ void NowPlayingScreen::update_state() {
         std::snprintf(vol, sizeof(vol), "%s %d%%", LV_SYMBOL_VOLUME_MAX, volume);
         text += vol;
     }
+
+    const int repeat = lv_subject_get_int(view_model().repeat_subject());
+    const bool shuffle = lv_subject_get_int(view_model().shuffle_subject()) != 0;
+    if (repeat == 1) {
+        text += std::string("   ") + LV_SYMBOL_LOOP;
+    } else if (repeat == 2) {
+        text += std::string("   ") + LV_SYMBOL_LOOP + "1";
+    }
+    if (shuffle) {
+        text += std::string("   ") + LV_SYMBOL_SHUFFLE;
+    }
+
     lv_label_set_text(state_label_, text.c_str());
 }
 

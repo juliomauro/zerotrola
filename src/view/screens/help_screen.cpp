@@ -29,6 +29,8 @@ constexpr HelpItem kItems[] = {
     {"A", "Mute"},
     {"S / D", "Volume down / up"},
     {"Z / C", "Seek -/+ 10s (player)"},
+    {"R", "Repeat: off / all / one"},
+    {"T", "Shuffle on / off"},
     {nullptr, "System"},
     {"Backspace", "Screen on / off"},
     {"Hold ESC", "Quit Zerotrola"},

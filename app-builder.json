@@ -1,7 +1,7 @@
 {
   "app_name": "Zerotrola",
   "package_name": "zerotrola",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "A faithful, battery-friendly music player for the Cardputer Zero",
 
   "store": {

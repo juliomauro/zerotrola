@@ -29,6 +29,7 @@ struct HomeEntry {
 };
 constexpr HomeEntry kHomeEntries[] = {
     {"Music Library", model::AppPage::Library},
+    {"Surprise me", model::AppPage::NowPlaying},  // special-cased: plays a random track
     {"Settings", model::AppPage::Settings},
     {"Help", model::AppPage::Help},
     {"About", model::AppPage::About},
@@ -148,6 +149,8 @@ BaseViewModel::BaseViewModel()
       volume_subject_(volume_pct_),
       muted_subject_(false),
       screen_off_subject_(false),
+      repeat_subject_(0),
+      shuffle_subject_(false),
       list_version_subject_(0),
       selected_subject_(0),
       home_selected_subject_(0),
@@ -176,6 +179,8 @@ lv_subject_t* BaseViewModel::playing_subject() { return playing_subject_.native(
 lv_subject_t* BaseViewModel::volume_subject() { return volume_subject_.native(); }
 lv_subject_t* BaseViewModel::muted_subject() { return muted_subject_.native(); }
 lv_subject_t* BaseViewModel::screen_off_subject() { return screen_off_subject_.native(); }
+lv_subject_t* BaseViewModel::repeat_subject() { return repeat_subject_.native(); }
+lv_subject_t* BaseViewModel::shuffle_subject() { return shuffle_subject_.native(); }
 lv_subject_t* BaseViewModel::list_version_subject() { return list_version_subject_.native(); }
 lv_subject_t* BaseViewModel::selected_subject() { return selected_subject_.native(); }
 lv_subject_t* BaseViewModel::home_selected_subject() { return home_selected_subject_.native(); }
@@ -259,6 +264,11 @@ void BaseViewModel::home_move(int delta) {
 
 void BaseViewModel::home_activate() {
     if (home_selected_ < 0 || home_selected_ >= kHomeCount) {
+        return;
+    }
+    const char* label = kHomeEntries[home_selected_].label;
+    if (std::string(label) == "Surprise me") {
+        play_surprise();
         return;
     }
     const model::AppPage page = kHomeEntries[home_selected_].page;
@@ -489,9 +499,29 @@ void BaseViewModel::refresh_entries() {
     }
 }
 
+void BaseViewModel::rebuild_play_order() {
+    const int n = static_cast<int>(queue_.size());
+    play_order_.resize(n);
+    for (int i = 0; i < n; ++i) {
+        play_order_[i] = i;
+    }
+    if (shuffle_ && n > 1) {
+        std::shuffle(play_order_.begin(), play_order_.end(), rng_);
+    }
+    // Point order_pos_ at wherever the current track landed (or the start).
+    order_pos_ = 0;
+    for (int i = 0; i < n; ++i) {
+        if (play_order_[i] == queue_index_) {
+            order_pos_ = i;
+            break;
+        }
+    }
+}
+
 void BaseViewModel::open_dir(const std::string& dir, int select_index) {
     current_dir_ = dir;
     refresh_entries();
+    rebuild_play_order();
 
     const int count = static_cast<int>(entries_.size());
     selected_ = count == 0 ? 0 : std::clamp(select_index, 0, count - 1);
@@ -551,6 +581,15 @@ void BaseViewModel::play_queue_index(int index) {
         return;
     }
     queue_index_ = index;
+    if (static_cast<int>(play_order_.size()) != static_cast<int>(queue_.size())) {
+        rebuild_play_order();
+    }
+    for (int i = 0; i < static_cast<int>(play_order_.size()); ++i) {
+        if (play_order_[i] == index) {
+            order_pos_ = i;
+            break;
+        }
+    }
     if (!engine_.load(queue_[index])) {
         now_playing_subject_.set("Cannot open track");
         playing_subject_.set(false);
@@ -580,13 +619,17 @@ void BaseViewModel::next_track() {
     if (queue_.empty()) {
         return;
     }
-    const int next = queue_index_ + 1;
-    if (next < static_cast<int>(queue_.size())) {
-        play_queue_index(next);
-    } else {
-        engine_.stop();
-        playing_subject_.set(false);
+    int pos = order_pos_ + 1;
+    if (pos >= static_cast<int>(play_order_.size())) {
+        if (repeat_mode_ == 1) {  // repeat all: wrap to the start of the order
+            pos = 0;
+        } else {                  // off / one: stop at the end of the folder
+            engine_.stop();
+            playing_subject_.set(false);
+            return;
+        }
     }
+    play_queue_index(play_order_[pos]);
 }
 
 void BaseViewModel::prev_track() {
@@ -594,12 +637,60 @@ void BaseViewModel::prev_track() {
         return;
     }
     // Within the first 3 seconds go to the previous track, otherwise restart.
-    if (engine_.position_seconds() > 3.0 || queue_index_ <= 0) {
+    if (engine_.position_seconds() > 3.0 || order_pos_ <= 0) {
         engine_.seek_seconds(0);
         position_subject_.set(0);
         return;
     }
-    play_queue_index(queue_index_ - 1);
+    play_queue_index(play_order_[order_pos_ - 1]);
+}
+
+void BaseViewModel::cycle_repeat() {
+    repeat_mode_ = (repeat_mode_ + 1) % 3;
+    repeat_subject_.set(repeat_mode_);
+}
+
+void BaseViewModel::toggle_shuffle() {
+    shuffle_ = !shuffle_;
+    shuffle_subject_.set(shuffle_);
+    rebuild_play_order();  // keeps the current track, re-orders the rest
+}
+
+int BaseViewModel::repeat_mode() const { return repeat_mode_; }
+bool BaseViewModel::shuffle() const { return shuffle_; }
+
+void BaseViewModel::play_surprise() {
+    // Collect every playable file under the library root, then pick one.
+    std::vector<std::string> all;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(library_.root(),
+                                             fs::directory_options::skip_permission_denied, ec), end;
+         it != end; it.increment(ec)) {
+        if (ec) {
+            break;
+        }
+        std::error_code fe;
+        if (it->is_regular_file(fe) && !fe && model::Library::is_audio(it->path().string())) {
+            all.push_back(it->path().string());
+        }
+    }
+    if (all.empty()) {
+        return;
+    }
+    std::uniform_int_distribution<std::size_t> dist(0, all.size() - 1);
+    const std::string pick = all[dist(rng_)];
+
+    // Open its folder as the queue so the album keeps playing afterwards.
+    open_dir(fs::path(pick).parent_path().string(), 0);
+    int idx = 0;
+    for (int i = 0; i < static_cast<int>(queue_.size()); ++i) {
+        if (queue_[i] == pick) {
+            idx = i;
+            break;
+        }
+    }
+    play_queue_index(idx);
+    show_now_playing_page();
 }
 
 void BaseViewModel::seek_relative(int seconds) {
@@ -751,7 +842,11 @@ void BaseViewModel::tick() {
             playing_subject_.set(playing);
         }
         if (engine_.finished()) {
-            next_track();
+            if (repeat_mode_ == 2) {  // repeat one: replay the same track
+                play_queue_index(queue_index_);
+            } else {
+                next_track();
+            }
         }
     }
 

@@ -178,6 +178,8 @@ private:
             case 'a': view_model_.toggle_mute(); return true;
             case 's': view_model_.volume_down(); return true;
             case 'd': view_model_.volume_up(); return true;
+            case 'r': view_model_.cycle_repeat(); return true;
+            case 't': view_model_.toggle_shuffle(); return true;
             case LV_KEY_BACKSPACE: view_model_.toggle_screen(); return true;
             default: break;
         }
