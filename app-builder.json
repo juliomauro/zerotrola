@@ -2,7 +2,7 @@
   "app_name": "Zerotrola",
   "package_name": "zerotrola",
   "bin_name": "zerotrola",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "A faithful, battery-friendly music player for the Cardputer Zero",
 
   "store": {
@@ -20,7 +20,7 @@
     "icon": "assets/images/zerotrola_store_256.png",
     "license": "MIT",
     "source_repo": "https://github.com/juliomauro/zerotrola",
-    "author": { "github": "juliomauro", "display_name": "Julio Mauro" },
+    "author": { "github": "juliomauro", "display_name": "Oruam Oliuj" },
     "share_code": "ZTRL",
     "permissions": {
       "camera": false,
