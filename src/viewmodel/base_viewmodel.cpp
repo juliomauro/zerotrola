@@ -179,7 +179,8 @@ BaseViewModel::BaseViewModel()
       add_selected_subject_(0),
       add_version_subject_(0),
       text_entry_subject_(""),
-      favorite_subject_(false) {
+      favorite_subject_(false),
+      toast_subject_(0) {
     last_activity_tick_ = lv_tick_get();
     open_dir(library_.root(), 0);
 }
@@ -216,6 +217,15 @@ lv_subject_t* BaseViewModel::add_selected_subject() { return add_selected_subjec
 lv_subject_t* BaseViewModel::add_version_subject() { return add_version_subject_.native(); }
 lv_subject_t* BaseViewModel::text_entry_subject() { return text_entry_subject_.native(); }
 lv_subject_t* BaseViewModel::favorite_subject() { return favorite_subject_.native(); }
+lv_subject_t* BaseViewModel::toast_subject() { return toast_subject_.native(); }
+const std::string& BaseViewModel::toast_message() const { return toast_message_; }
+int BaseViewModel::toast_tone() const { return toast_tone_; }
+
+void BaseViewModel::notify(const std::string& message, int tone) {
+    toast_message_ = message;
+    toast_tone_ = tone;
+    toast_subject_.set(toast_subject_.value() + 1);
+}
 
 // --- Theme / page ---
 bool BaseViewModel::is_dark_mode() const { return model_.dark_mode(); }
@@ -820,11 +830,13 @@ void BaseViewModel::playlist_back() { show_home_page(); }
 
 void BaseViewModel::toggle_favorite() {
     if (queue_index_ < 0 || queue_index_ >= static_cast<int>(queue_.size())) {
+        notify("Nothing playing", 2);
         return;
     }
     bool added = false;
     playlists_.toggle_track(model::kFavoritesName, queue_[queue_index_], added);
     favorite_subject_.set(added);
+    notify(added ? LV_SYMBOL_OK " Added to Favorites" : "Removed from Favorites", added ? 1 : 0);
 }
 
 bool BaseViewModel::is_favorite() const { return favorite_subject_.value(); }
@@ -888,8 +900,16 @@ void BaseViewModel::add_activate() {
     const auto& all = playlists_.all();
     const int i = add_selected_ - 1;
     if (i >= 0 && i < static_cast<int>(all.size())) {
-        playlists_.add_tracks(all[i].name, pending_add_paths_);
+        const std::string name = all[i].name;
+        const int added = playlists_.add_tracks(name, pending_add_paths_);
         update_favorite_state();
+        if (added > 0) {
+            notify(LV_SYMBOL_OK " " + std::to_string(added) +
+                       (added == 1 ? " track -> " : " tracks -> ") + name,
+                   1);
+        } else {
+            notify("Already in " + name, 2);
+        }
     }
     model_.set_current_page(add_return_page_);
     current_page_subject_.set(page_to_int(model_.current_page()));
@@ -921,8 +941,9 @@ void BaseViewModel::text_entry_confirm() {
         return;
     }
     playlists_.create(text_buffer_);
-    playlists_.add_tracks(text_buffer_, pending_add_paths_);
+    const int added = playlists_.add_tracks(text_buffer_, pending_add_paths_);
     update_favorite_state();
+    notify(LV_SYMBOL_OK " Created " + text_buffer_ + " (" + std::to_string(added) + ")", 1);
     model_.set_current_page(add_return_page_);
     current_page_subject_.set(page_to_int(model_.current_page()));
 }

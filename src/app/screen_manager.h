@@ -9,6 +9,7 @@
 #include "asset_manager.h"
 #include "base_screen.h"
 #include "base_viewmodel.h"
+#include "toast.h"
 #include "lvgl.h"
 
 #include <memory>
@@ -40,11 +41,14 @@ public:
 
 private:
     void load_screen(std::unique_ptr<screen::BaseScreen> next_screen);
+    static void toast_observer(lv_observer_t* observer, lv_subject_t* subject);
 
     viewmodel::BaseViewModel& view_model_;
     AssetManager& assets_;
     std::unique_ptr<screen::BaseScreen> current_screen_;
+    std::unique_ptr<view::widgets::Toast> toast_;
     lv_observer_t* page_observer_ = nullptr;
+    lv_observer_t* toast_observer_ = nullptr;
     model::AppPage requested_page_ = model::AppPage::Home;
     model::AppPage loaded_page_ = model::AppPage::Home;
     bool has_loaded_page_ = false;

@@ -65,6 +65,9 @@ public:
     lv_subject_t* add_version_subject();        // int: bumps when the add list changes
     lv_subject_t* text_entry_subject();         // string: the text being typed
     lv_subject_t* favorite_subject();           // bool: current track is in Favorites
+    lv_subject_t* toast_subject();              // int: bumps to request a transient toast
+    const std::string& toast_message() const;   // text of the last requested toast
+    int toast_tone() const;                     // 0 default, 1 success, 2 warning
 
     // --- Theme / page ---
     bool is_dark_mode() const;
@@ -188,6 +191,7 @@ private:
     void play_track_list(const std::vector<std::string>& paths, const std::string& title);
     std::vector<std::string> collect_library_selection() const;  // song, or a folder's tracks
     void update_favorite_state();  // refresh favorite_subject_ for the current track
+    void notify(const std::string& message, int tone = 0);  // request a transient toast
     void open_add_to_playlist(std::vector<std::string> paths, model::AppPage return_page);
     void play_queue_index(int index);
     void load_tags_and_cover(const std::string& path, const std::string& name);
@@ -271,6 +275,9 @@ private:
     reactive::IntSubject add_version_subject_;
     reactive::StringSubject<64> text_entry_subject_;
     reactive::BoolSubject favorite_subject_;
+    reactive::IntSubject toast_subject_;
+    std::string toast_message_;
+    int toast_tone_ = 0;
 };
 
 } // namespace viewmodel

@@ -6,12 +6,15 @@
 
 cmake_minimum_required(VERSION 3.31)
 
-project(zerotrola VERSION 0.3.0 LANGUAGES C CXX)
+project(zerotrola VERSION 0.3.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+
+# Single source of truth for the version string shown in-app (About screen).
+add_compile_definitions(ZEROTROLA_VERSION="${PROJECT_VERSION}")
 
 # CMake configure options
 

@@ -48,6 +48,11 @@ ScreenManager::~ScreenManager() {
         lv_observer_remove(page_observer_);
         page_observer_ = nullptr;
     }
+    if (toast_observer_) {
+        lv_observer_remove(toast_observer_);
+        toast_observer_ = nullptr;
+    }
+    toast_.reset();
 }
 
 void ScreenManager::start() {
@@ -59,6 +64,36 @@ void ScreenManager::start() {
                                                          current_page_observer,
                                                          this,
                                                          nullptr);
+
+    // A single toast overlay lives on the top layer so it floats above every
+    // screen and survives page switches.
+    toast_ = std::make_unique<view::widgets::Toast>(lv_layer_top(), view_model_, assets_);
+    toast_->build();
+    toast_observer_ = lv_subject_add_observer_with_target(view_model_.toast_subject(),
+                                                          toast_observer,
+                                                          this,
+                                                          nullptr);
+}
+
+void ScreenManager::toast_observer(lv_observer_t* observer, lv_subject_t* subject) {
+    LV_UNUSED(subject);
+    auto* manager = static_cast<ScreenManager*>(lv_observer_get_target(observer));
+    if (!manager || !manager->toast_) {
+        return;
+    }
+    // Fires once on registration with an empty message; nothing to show then.
+    if (manager->view_model_.toast_message().empty()) {
+        return;
+    }
+    using view::widgets::ToastTone;
+    ToastTone tone = ToastTone::Default;
+    switch (manager->view_model_.toast_tone()) {
+        case 1: tone = ToastTone::Success; break;
+        case 2: tone = ToastTone::Warning; break;
+        case 3: tone = ToastTone::Error; break;
+        default: break;
+    }
+    manager->toast_->show(manager->view_model_.toast_message(), tone);
 }
 
 void ScreenManager::show_library_screen() {
