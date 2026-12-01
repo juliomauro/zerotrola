@@ -15,6 +15,23 @@
   <img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="MIT" />
 </p>
 
+## Screens
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center"><img src="./screenshot/zerotrola_nowplaying.png" width="260" alt="Now Playing" /><br><sub><b>Now Playing</b></sub></td>
+    <td align="center"><img src="./screenshot/zerotrola_library.png" width="260" alt="Library" /><br><sub><b>Library</b></sub></td>
+    <td align="center"><img src="./screenshot/zerotrola_home.png" width="260" alt="Home" /><br><sub><b>Home</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="./screenshot/zerotrola_settings.png" width="260" alt="Settings" /><br><sub><b>Settings</b></sub></td>
+    <td align="center"><img src="./screenshot/zerotrola_help.png" width="260" alt="Help" /><br><sub><b>Help</b></sub></td>
+    <td align="center"><img src="./screenshot/zerotrola_about.png" width="260" alt="About" /><br><sub><b>About</b></sub></td>
+  </tr>
+</table>
+</div>
+
 ---
 
 ## Why

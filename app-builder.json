@@ -9,8 +9,12 @@
     "description": "Zerotrola is a no-nonsense local music player for the Cardputer Zero. It browses your library by folder, plays MP3/FLAC/WAV in the original track order (natural filename sort, never scrambled by tags), and keeps playing with the screen fully off to save battery. The Now Playing view shows cover art read from the file, track title, elapsed and total time, and battery level.",
     "categories": ["Media"],
     "screenshots": [
-      "screenshot/app-simulator-dark-darwin.png",
-      "screenshot/app-simulator-light-darwin.png"
+      "screenshot/zerotrola_nowplaying.png",
+      "screenshot/zerotrola_library.png",
+      "screenshot/zerotrola_home.png",
+      "screenshot/zerotrola_settings.png",
+      "screenshot/zerotrola_help.png",
+      "screenshot/zerotrola_about.png"
     ],
     "icon": "assets/images/zerotrola.png",
     "license": "MIT",
